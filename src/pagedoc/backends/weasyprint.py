@@ -20,8 +20,16 @@ Private API used (isolated here per ARCHITECTURE.md section 12):
   content-region usage and attribute overflow to authored nodes. Box
   attributes consumed: ``element.attrib`` (our ``data-pd-*`` markers),
   ``element_tag``, ``position_x``/``position_y``, ``width``, ``height``,
-  ``children``. Verified against weasyprint 66.x; the dependency is
-  pinned in pyproject.toml.
+  ``children``. Verified by the compatibility probe (below) against the
+  WeasyPrint series listed in ``SUPPORTED_WEASYPRINT_MAJOR``.
+
+Compatibility contract: the supported dependency range is ``>=66,<69``
+(pyproject.toml). ``ensure_backend_compatible()`` runs once per process
+before the first layout pass and fails fast when the installed version
+is outside the supported series or when the private box-tree surface
+no longer provides what the adapter reads. It deliberately performs a
+real render — a version-string check alone cannot detect a changed
+private API.
 
 Determinism: ``SOURCE_DATE_EPOCH`` is set to a fixed value around PDF
 serialization because fontTools embeds a timestamp in embedded font
@@ -35,9 +43,27 @@ import os
 from contextlib import contextmanager
 from typing import Iterator
 
+import weasyprint
 from weasyprint import HTML
 
+from ..errors import Diagnostic, PageDocError
 from .base import DocumentLayout, PageLayout, PlacedBox
+
+#: WeasyPrint major versions the adapter supports. Each series is verified
+#: by ``ensure_backend_compatible()`` (a real probe render, not just a
+#: version string check) plus the test suite's layout/raster tests.
+SUPPORTED_WEASYPRINT_MAJOR: tuple[int, ...] = (66, 67, 68)
+
+#: The private box-tree surface the measurement walk depends on.
+_REQUIRED_BOX_ATTRS: tuple[str, ...] = (
+    "position_x",
+    "position_y",
+    "width",
+    "height",
+    "children",
+)
+
+_probe_done = False
 
 # Fixed epoch (2023-11-14) — only used to neutralize embedded timestamps.
 _SOURCE_DATE_EPOCH = "1700000000"
@@ -84,10 +110,89 @@ class RenderedDocument:
             return self._document.write_pdf()
 
 
+def backend_version() -> str:
+    """Installed WeasyPrint version string (informational)."""
+
+    return str(getattr(weasyprint, "__version__", "unknown"))
+
+
+def supported_version(version: str) -> bool:
+    """True when ``version`` (e.g. ``"68.0"``) is a supported series."""
+
+    try:
+        major = int(str(version).split(".", 1)[0])
+    except (TypeError, ValueError):
+        return False
+    return major in SUPPORTED_WEASYPRINT_MAJOR
+
+
+def _backend_error(message: str) -> PageDocError:
+    return PageDocError(Diagnostic("weasyprint-backend", 0, 0, message))
+
+
+def ensure_backend_compatible() -> None:
+    """Fail fast when the installed WeasyPrint is unsupported.
+
+    Runs at most once per process (before the first real layout pass) and
+    performs a real probe render so a changed private box-tree surface is
+    detected even on a nominally supported version. Raises
+    ``PageDocError`` naming the installed version and the missing surface.
+    """
+
+    global _probe_done
+    if _probe_done:
+        return
+    version = backend_version()
+    if not supported_version(version):
+        supported = ", ".join(f"{m}.x" for m in SUPPORTED_WEASYPRINT_MAJOR)
+        raise _backend_error(
+            f"unsupported WeasyPrint version {version}; supported series: "
+            f"{supported}. The fixed-page adapter reads the private box-tree "
+            f"API (Page._page_box), which is only verified on those versions."
+        )
+    document = HTML(
+        string='<div data-pd-page="probe"><div data-pd-region="content">'
+        '<div data-pd-node="n0">x</div></div></div>'
+    ).render()
+    page = document.pages[0]
+    root = getattr(page, "_page_box", None)
+    if root is None:
+        raise _backend_error(
+            f"WeasyPrint {version} no longer exposes Page._page_box; "
+            f"the adapter cannot measure layout"
+        )
+    found = {"node": False, "region": False}
+    stack = [root]
+    while stack:
+        box = stack.pop()
+        for attr in _REQUIRED_BOX_ATTRS:
+            if not hasattr(box, attr):
+                raise _backend_error(
+                    f"WeasyPrint {version} box tree changed: boxes lack "
+                    f"'{attr}'"
+                )
+        element = getattr(box, "element", None)
+        marker = getattr(element, "attrib", {}).get("data-pd-node")
+        region = getattr(element, "attrib", {}).get("data-pd-region")
+        if marker is not None:
+            found["node"] = True
+        if region == "content":
+            found["region"] = True
+        stack.extend(getattr(box, "children", ()) or ())
+    missing = [k for k, ok in found.items() if not ok]
+    if missing:
+        raise _backend_error(
+            f"WeasyPrint {version} probe failed: box tree no longer "
+            f"exposes {'/'.join(missing)} markers (element.attrib)"
+        )
+    _probe_done = True
+
+
 def render(html_text: str, base_url: str) -> RenderedDocument:
     """Perform the authoritative layout pass and return the measured
     document. Serialization reuses the same Document."""
 
+    ensure_backend_compatible()
     return RenderedDocument(HTML(string=html_text, base_url=base_url).render())
 
 

@@ -13,10 +13,11 @@ license-files = ["LICENSE"]
 dependencies = [
     "markdown-it-py>=3.0,<5",
     "PyYAML>=6.0,<7",
-    # Authoritative fixed-page layout backend. Pinned to the 66.x series:
-    # the adapter reads private box-tree internals (Page._page_box) that
-    # may change between minor versions; see backends/weasyprint.py.
-    "weasyprint>=66.0,<67",
+    # Authoritative fixed-page layout backend. The adapter reads private
+    # box-tree internals (Page._page_box) that may change between major
+    # versions; supported series are 66.x-68.x and every render runs the
+    # compatibility probe in backends/weasyprint.py first.
+    "weasyprint>=66.0,<69",
 ]
 
 [project.optional-dependencies]
