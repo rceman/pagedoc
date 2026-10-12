@@ -49,9 +49,35 @@ def test_malformed_attribute_unterminated():
     _diag_of('<request title="abc>\nGET /x\n</request>\n', "unterminated value")
 
 
+def test_unknown_split_preset_fails_against_theme(tmp_path):
+    """``row split`` accepts any preset name at parse time; names unknown
+    to the document theme fail at the theme-aware validation stage with
+    a diagnostic listing the theme's presets."""
+
+    import pagedoc
+
+    pages_dir = tmp_path / "pages"
+    pages_dir.mkdir()
+    write_page(
+        tmp_path,
+        '<row split="huge">\n<request>\nG\n</request>\n<note>\nn\n</note>\n</row>\n',
+        name="pages/p.book.md",
+    )
+    manifest = tmp_path / "document.yaml"
+    manifest.write_text(
+        "id: d\ntitle: T\ntheme: default\npages:\n  - pages/p.book.md\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(PageDocError) as exc:
+        pagedoc.lint_document(manifest)
+    diag = exc.value.diagnostics[0]
+    assert "huge" in diag.message
+    assert "equal" in diag.message and "wide-left" in diag.message
+
+
 def test_invalid_enum_value():
     _diag_of(
-        '<row split="huge">\n<request>\nG\n</request>\n<note>\nn\n</note>\n</row>\n',
+        '<note tone="bogus">\nn\n</note>\n',
         "must be one of",
     )
 
@@ -188,3 +214,78 @@ def test_diagnostics_carry_source_location():
         assert d.path == "test.book.md"
         assert d.line == 9
         assert d.col == 1
+
+
+def _validate_diag(body: str, match: str):
+    page = parse_body(body)
+    diags = validate_page(page, get_registry())
+    assert any(match in d.message for d in diags), (
+        f"expected diagnostic containing {match!r}; got {[d.message for d in diags]}"
+    )
+
+
+def test_mark_must_not_be_empty():
+    _validate_diag(
+        '<request mark="">\nGET /x\n</request>\n',
+        "'mark' on <request> must not be empty",
+    )
+
+
+def test_mark_must_match_exactly_once():
+    _validate_diag(
+        '<request mark="/x">\nGET /x\nGET /x\n</request>\n',
+        "matches 2 times",
+    )
+    _validate_diag(
+        '<request mark="/nope">\nGET /x\n</request>\n',
+        "matches 0 times",
+    )
+
+
+def test_mark_must_not_overlap_terminal_prompt():
+    _validate_diag(
+        '<terminal mark="$ curl">\n$ curl /x\n</terminal>\n',
+        "overlaps the prompt prefix",
+    )
+
+
+def test_syntax_must_be_known():
+    _diag_of(
+        '<code syntax="bogus">\nx\n</code>\n',
+        "must be one of auto|plain|markup",
+    )
+
+
+def test_group_annotations_must_come_last():
+    page = parse_body(
+        "<group>\n<result>\na\n</result>\n<code>\nx\n</code>\n</group>\n"
+    )
+    diags = validate_page(page, get_registry())
+    assert any(
+        "must not follow a note/result annotation" in d.message for d in diags
+    )
+
+
+def test_group_needs_two_children():
+    page = parse_body("<group>\n<code>\nx\n</code>\n</group>\n")
+    diags = validate_page(page, get_registry())
+    assert any("requires between 2 and 12" in d.message for d in diags)
+
+
+def test_group_cannot_nest_group():
+    page = parse_body(
+        "<group>\n<group>\n<code>\nx\n</code>\n<code>\ny\n</code>\n</group>\n"
+        "<code>\nz\n</code>\n</group>\n"
+    )
+    diags = validate_page(page, get_registry())
+    assert any("not allowed inside" in d.message for d in diags)
+
+
+def test_page_number_must_be_positive_int(tmp_path):
+    fm = "---\nid: p\ngroup: G\ntitle: T\npage_number: -3\n---\n"
+    # parse is fine (generic metadata); validation flags the value
+    from pagedoc.parser import parse_page_text
+
+    bad = parse_page_text(fm + "\ntext\n", "p.book.md", get_registry())
+    diags = validate_page(bad, get_registry())
+    assert any("page_number" in d.message for d in diags)

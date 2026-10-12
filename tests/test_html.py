@@ -207,3 +207,82 @@ def test_gallery_request_note_source_uses_raw_ampersand():
     ).read()
     assert "lat=56.95&lon=24.10" in src
     assert "lat=56.95&amp;lon=24.10" not in src
+
+
+def test_browser_indicator_is_semantic_only():
+    """The secure/insecure hook carries an a11y label but no visible text —
+    the visible cue is theme CSS, so it never leaks into extracted text."""
+
+    html = _render_page_text("<browser>\nhttps://a.test/x\n</browser>\n")
+    assert 'class="pd-browser-secure"' in html
+    assert 'aria-label="Secure connection"' in html
+    assert '>Secure connection</span>' not in html
+
+
+def test_codeblock_renders_mark_and_tokens():
+    html = _render_page_text(
+        '<code lang="http" syntax="auto" mark="P-101">\n'
+        'HTTP/1.1 200 OK\n\n{"id":"P-101"}\n</code>\n'
+    )
+    assert 'class="pd-codeblock pd-tech"' in html
+    assert '<span class="pd-mark">P-101</span>' in html
+    assert '<span class="pd-tok-keyword">HTTP/1.1</span>' in html
+
+
+def test_codeblock_raw_markup_never_executes():
+    html = _render_page_text(
+        '<code>\n<script>alert(1)</script>\n</code>\n'
+    )
+    assert "<script>alert(1)</script>" not in html
+    assert "&lt;script&gt;" in html
+
+
+def test_terminal_prompt_and_output_lines():
+    html = _render_page_text("<terminal>\n$ curl /x\nok\n</terminal>\n")
+    assert 'class="pd-terminal pd-tech"' in html
+    assert '<span class="pd-term-prompt">$ </span>' in html
+    assert 'class="pd-term-line pd-term-output"' in html
+    assert '>curl /x</' in html
+
+
+def test_terminal_custom_prompt():
+    html = _render_page_text(
+        '<terminal prompt="bob@host:~$">\nbob@host:~$ id\nuid=1\n</terminal>\n'
+    )
+    assert '<span class="pd-term-prompt">bob@host:~$ </span>' in html
+
+
+def test_terminal_empty_prompt_all_output():
+    html = _render_page_text('<terminal prompt="">\nline1\n</terminal>\n')
+    assert "pd-term-prompt" not in html
+    assert 'class="pd-term-line pd-term-output">line1' in html
+
+
+def test_group_renders_attached_children():
+    html = _render_page_text(
+        "<group>\n<browser>\nhttps://a.test\n</browser>\n"
+        '<result tone="success">\nDone.\n</result>\n</group>\n'
+    )
+    assert 'class="pd-group"' in html
+    assert 'class="pd-result pd-result--tone-success"' in html
+
+
+def test_group_in_compare_side():
+    html = _render_page_text(
+        '<compare labels="A|B">\n'
+        "<group>\n<code>\nx\n</code>\n<code>\ny\n</code>\n</group>\n"
+        "<group>\n<code>\np\n</code>\n<code>\nq\n</code>\n</group>\n"
+        "</compare>\n"
+    )
+    assert html.count('class="pd-compare-side"') == 2
+    assert html.count('class="pd-group"') == 2
+
+
+def test_render_is_deterministic_for_new_components():
+    body = (
+        "<group>\n<browser>\nhttps://a.test\n</browser>\n"
+        '<code lang="http" syntax="auto">\nHTTP/1.1 200 OK\n</code>\n'
+        '<result tone="note">\nn\n</result>\n</group>\n'
+        '<terminal mark="/x">\n$ curl /x\ndone\n</terminal>\n'
+    )
+    assert _render_page_text(body) == _render_page_text(body)

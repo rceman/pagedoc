@@ -36,11 +36,12 @@ from .composition import (
     select_winner,
 )
 from .document import Document
-from .errors import Diagnostic
+from .errors import Diagnostic, PageDocError
 from .registry import ComponentSpec, get_registry
 from .render.context import NodeRef, RenderResult
 from .render.html import render_document
 from .theme.model import Theme
+from .validation import validate_layout_presets
 
 
 @dataclass
@@ -74,6 +75,9 @@ def build_document(
     from .backends import weasyprint  # lazy: keeps lint/ast CLI fast
 
     reg = registry if registry is not None else get_registry()
+    preset_diags = validate_layout_presets(document.pages, theme, reg)
+    if preset_diags:
+        raise PageDocError(preset_diags)
     base_url = _base_url(document.manifest_dir)
     trace = CompositionTrace()
     renders: dict[tuple, tuple[RenderResult, RenderedDocument]] = {}

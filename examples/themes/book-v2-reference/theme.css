@@ -276,6 +276,8 @@ td code { background: var(--pd-page-bg); }
   font-family: var(--pd-font-prose, sans-serif); font-weight: 700;
   white-space: nowrap;
 }
+.pd-browser-secure::before { content: "Secure"; }
+.pd-browser-insecure::before { content: "Not secure"; }
 .pd-browser-secure { color: var(--pd-green); border: 3px solid var(--pd-green); }
 .pd-browser-insecure { color: var(--pd-gold); border: 3px solid var(--pd-gold); }
 .pd-browser-status { margin-left: auto; color: var(--pd-muted); font-size: 28px;

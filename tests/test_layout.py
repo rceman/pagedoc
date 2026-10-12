@@ -475,3 +475,32 @@ def test_auto_fallback_uses_at_most_two_passes(tmp_path):
     assert len(calls) == 2  # one initial pass + one bounded auto flip
     assert build.layout.pages[0].fits
     assert _resolved(build, _by_name(build, "compare"), "layout") == "vertical"
+
+
+def test_placed_blocks_capture_nested_components(tmp_path):
+    """Every authored node under the content region — at any depth —
+    lands in PageLayout.placed for the inspection schema v2 surface."""
+
+    body = (
+        "<group>\n<row>\n<request>\nGET /x\n</request>\n"
+        "<response>\nOK\n</response>\n</row>\n"
+        '<result tone="note">\nn\n</result>\n</group>\n'
+    )
+    doc, build = _build_doc(tmp_path, [body])
+    page = build.layout.pages[0]
+    names = [
+        getattr(build.node_map[b.node_id].node, "name", None)
+        or getattr(build.node_map[b.node_id].node, "type", None)
+        for b in page.placed
+        if build.node_map.get(b.node_id)
+    ]
+    for want in ("group", "row", "request", "response", "result"):
+        assert want in names
+    # direct-children contract unchanged: only the group is top-level
+    assert page.block_count == 1
+    assert page.content_rect is not None
+    x, y, w, h = page.content_rect
+    assert (x, y) == (64, 116) and (w, h) == (666, 900)
+    for box in page.placed:
+        assert box.x >= x - 0.5 and box.y >= y - 0.5
+        assert box.bottom <= y + h + 0.5

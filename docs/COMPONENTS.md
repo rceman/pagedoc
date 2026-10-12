@@ -10,9 +10,12 @@ Initial top-level semantic components:
 
 - `request`
 - `response`
+- `code`
+- `terminal`
 - `browser`
 - `note`
 - `result`
+- `group`
 - `compare`
 - `flow`
 - `media`
@@ -34,7 +37,9 @@ Body mode: `raw`.
 Allowed attributes:
 
 - `title`: optional display title;
-- `lang`: optional syntax hint; default `http`.
+- `lang`: optional syntax hint; default `http`;
+- `syntax`: `plain` (default), `auto`, or `markup` — see §12a;
+- `mark`: optional literal highlight — see §12b.
 
 Example:
 
@@ -64,7 +69,9 @@ Allowed attributes:
 
 - `title`: optional display title;
 - `status`: optional short status such as `200`, `404`, or `200 OK`;
-- `lang`: optional syntax hint; default `auto`.
+- `lang`: optional syntax hint; default `auto`;
+- `syntax`: `plain` (default), `auto`, or `markup` — see §12a;
+- `mark`: optional literal highlight — see §12b.
 
 Example:
 
@@ -76,7 +83,59 @@ Example:
 
 A theme may style status classes differently, but status color must never be the sole carrier of meaning.
 
-## 4. browser
+## 4a. code
+
+A literal technical excerpt — an HTML fragment, a configuration block, a
+log line, a structured-data body — on a technical surface, when neither
+`request`/`response` semantics nor plain fenced-code prose fit (the
+component can sit inside `group`/`row`/`compare` and carry `title`,
+`syntax`, and `mark`, none of which fenced code can express).
+
+Body mode: `raw`.
+
+Allowed attributes:
+
+- `title`: optional display title;
+- `lang`: optional syntax hint; default `auto`;
+- `syntax`: `plain` (default), `auto`, or `markup` — see §12a;
+- `mark`: optional literal highlight — see §12b.
+
+Example:
+
+```text
+<code lang="html" syntax="markup">
+<ul id="projects">
+  <li>billing</li>
+</ul>
+</code>
+```
+
+## 4b. terminal
+
+A command transcript: lines beginning with `prompt` followed by a space
+render the prompt run as a separate span; every other line is output.
+
+Body mode: `raw`.
+
+Allowed attributes:
+
+- `title`: optional display title;
+- `prompt`: prompt run; default `$`; empty string disables prompting;
+- `lang`: optional syntax hint; default `shell`;
+- `syntax`: `plain` (default), `auto`, or `markup` — see §12a;
+- `mark`: optional literal highlight — see §12b. A mark must sit entirely
+  inside a line's content; it may never overlap the prompt prefix.
+
+Example:
+
+```text
+<terminal mark="<session>">
+$ curl 'https://app.example.test/x' -H 'Cookie: <session>'
+{"ok":true}
+</terminal>
+```
+
+## 4c. browser
 
 Represents a URL as browser navigation/address-bar UI rather than generic code.
 
@@ -133,17 +192,22 @@ Body mode: `markdown`.
 
 Allowed attributes:
 
+- `tone`: `note` (default), `success`, `warning`, or `danger` — the
+  semantic outcome of the unit above; color is never the only cue (the
+  authored text states the outcome; the theme binds tone to a border);
 - `title`: optional.
 
 Example:
 
 ```text
-<result>
+<result tone="success">
 The second request returns the same data shape with a different project.
 </result>
 ```
 
-A result is semantic, not merely a differently colored note.
+A result is semantic, not merely a differently colored note. Inside a
+`group` it renders as an annotation attached to the technical surface(s)
+above it.
 
 ## 7. row
 
@@ -155,7 +219,10 @@ v1 child count: exactly 2.
 
 Allowed attributes:
 
-- `split`: `auto` (default), `equal`, `wide-left`, `wide-right`;
+- `split`: `auto` (default) or any split preset name defined by the
+  document theme's `splits` mapping — names are theme-owned, so an
+  unknown name fails at theme-aware validation (lint/compile), not at
+  parse time;
 - `align`: `start` (default), `stretch`.
 
 Example:
@@ -280,6 +347,43 @@ Rules:
 - alt text is required;
 - source files do not specify pixel height.
 
+## 10a. group
+
+An atomic vertical cluster — "one evidence unit". Children stack with no
+inter-block gap; a `note`/`result` child is an annotation attached to the
+technical row(s) above it and may only appear as trailing children.
+
+Body mode: `children`.
+
+Child count: 2 to 12. `group` cannot contain `group`.
+
+Example — URL, code row, and a verdict attached as one unit:
+
+```text
+<group>
+
+<browser>
+https://app.example.test/api/projects/302
+</browser>
+
+<response syntax="plain">
+HTTP/1.1 200 OK
+</response>
+
+<result tone="success">
+The new record contains the private value.
+</result>
+
+</group>
+```
+
+Inside a `compare` side, `group` gives each side a vertical stack — for
+example a request, a separator, and a response rendered as one side of
+the comparison.
+
+`group` has no content semantics beyond attachment; each child keeps its
+own semantics.
+
 ## 11. Markdown table instead of specialized domain components
 
 Use a normal Markdown table for structured records such as accounts, roles, matrix results, parser outputs, environment comparisons, or metadata.
@@ -306,6 +410,42 @@ Example:
 SELECT id, name FROM projects;
 ```
 ````
+
+## 12a. `syntax` — deterministic token colouring on raw surfaces
+
+`request`, `response`, `code`, and `terminal` accept `syntax`:
+
+- `plain` (default): escaped text only — the same contract raw bodies
+  have always had;
+- `auto`: colour tokens for the authored `lang` (`html`, `javascript`,
+  `json`, `sql`, `http`, `url`); unrecognized languages fall back to
+  escaped text;
+- `markup`: tag-aware markup colouring (tags vs attribute names vs
+  attribute values vs text) — meaningful for `lang="html"` or content
+  that opens with a tag.
+
+Colouring only ever wraps authored text in `pd-tok-*` spans; it never
+alters the text.
+
+## 12b. `mark` — literal highlight without text mutation
+
+`request`, `response`, `code`, and `terminal` accept `mark`, one exact
+literal that is wrapped in `<span class="pd-mark">`:
+
+```text
+<request mark="publish" syntax="plain">
+POST /api/projects/P-202/publish HTTP/1.1
+</request>
+```
+
+Rules:
+
+- the literal must occur **exactly once** in the body — zero or repeated
+  matches fail validation;
+- the literal must not contain a newline;
+- on `terminal`, the literal may not overlap the prompt run;
+- the rendered visible text equals the authored bytes, whitespace
+  included — marking `publish` never produces `/publishHTTP/1.1`.
 
 ## 13. Component registry contract
 

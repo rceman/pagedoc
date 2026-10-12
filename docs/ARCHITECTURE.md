@@ -105,6 +105,8 @@ src/pagedoc/
         html.py
         components.py
         markdown.py
+        syntax.py        # deterministic token colouring + literal marks
+                         # for raw technical surfaces
     theme/
         loader.py
         model.py
@@ -352,6 +354,22 @@ PDF byte determinism is achieved by setting `SOURCE_DATE_EPOCH` inside
 the adapter around `Document.write_pdf`, which stabilizes embedded font
 timestamps. The serialized Document is the same object that diagnostics
 measured.
+
+### Backend version compatibility
+
+The adapter supports WeasyPrint 66.x–68.x (`weasyprint>=66,<69`). The
+private box-tree contract is verified by a real probe render on first
+use — `Page._page_box` presence, per-box `position_x`/`position_y`/
+`width`/`height`/`children`, and `data-pd-node`/`data-pd-region` markers
+— so version drift fails fast with a diagnostic instead of silently
+mis-measuring.
+
+### Theme-aware layout-preset validation
+
+`row split` preset names are theme-owned. Parsing is theme-agnostic by
+design, so `validation.validate_layout_presets` runs at lint/compile
+time and rejects names absent from the document theme's `splits`
+mapping (including names resolved from `auto` rules).
 
 ### Visual fidelity contract
 

@@ -152,6 +152,8 @@ th { background: var(--pd-surface); font-weight: 600; }
   font-family: var(--pd-font-prose, sans-serif); font-weight: 700;
   white-space: nowrap;
 }
+.pd-browser-secure::before { content: "Secure"; }
+.pd-browser-insecure::before { content: "Not secure"; }
 .pd-browser-secure { color: var(--pd-ok); border: 1px solid var(--pd-ok); }
 .pd-browser-insecure { color: var(--pd-muted); border: 1px solid var(--pd-line); }
 .pd-browser-status { margin-left: auto; color: var(--pd-muted); font-size: 9px;
@@ -279,3 +281,71 @@ th { background: var(--pd-surface); font-weight: 600; }
 
 .pd-md-image-remote { font-family: var(--pd-font-mono, monospace);
   font-size: 0.9em; color: var(--pd-muted); }
+
+/* ---- code block (raw technical surface) -------------------------------- */
+
+.pd-codeblock { margin: 0 0 14px; }
+.pd-codeblock figcaption {
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--pd-muted); margin-bottom: 3px;
+}
+.pd-codeblock-body {
+  font-family: var(--pd-font-mono, monospace);
+  font-size: 10.5px; line-height: 1.4;
+  background: var(--pd-surface);
+  border: 1px solid var(--pd-line);
+  border-radius: 3px;
+  padding: 8px 10px; margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.pd-codeblock-body code { background: none; padding: 0; }
+
+/* ---- terminal transcript ----------------------------------------------- */
+
+.pd-terminal {
+  margin: 0 0 14px;
+  background: #10151c; color: #e8eef4;
+  border: 1px solid #2c3640; border-radius: 4px;
+  padding: 8px 10px;
+  font-family: var(--pd-font-mono, monospace);
+  font-size: 10.5px; line-height: 1.4;
+}
+.pd-terminal-title {
+  margin: 0 0 4px; font-size: 9.5px; font-weight: 700;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--pd-muted);
+}
+.pd-term-line { white-space: pre-wrap; overflow-wrap: break-word; }
+.pd-term-prompt { color: var(--pd-muted); }
+.pd-term-output { color: #9fb2c4; }
+.pd-terminal .pd-mark { background: rgba(90, 160, 255, 0.35); }
+
+/* ---- group (attached cluster) ------------------------------------------- */
+
+.pd-group { margin: 0 0 14px; }
+/* group children attach flush — the grouping carries the spacing */
+.pd-group > * { margin-top: 0; margin-bottom: 0; }
+.pd-group > * + * { border-top: none; }
+
+/* ---- literal marks + token palette -------------------------------------- */
+
+.pd-mark { background: rgba(32, 80, 176, 0.20); border-radius: 2px; }
+
+.pd-tok-tag, .pd-tok-keyword { color: var(--pd-accent); }
+.pd-tok-attr { color: var(--pd-warning); }
+.pd-tok-value { color: var(--pd-ok); }
+.pd-tok-op { color: var(--pd-ink); }
+.pd-tok-text { color: inherit; }
+.pd-tok-comment { color: var(--pd-muted); font-style: italic; }
+.pd-tok-number { color: var(--pd-warning); }
+.pd-tok-header { color: var(--pd-warning); }
+.pd-tok-scheme, .pd-tok-userinfo { color: var(--pd-muted); }
+.pd-tok-host { color: var(--pd-accent); font-weight: 600; }
+.pd-tok-query, .pd-tok-fragment { color: var(--pd-muted); }
+
+/* ---- result tones -------------------------------------------------------- */
+
+.pd-result--tone-note { border-left-color: var(--pd-accent); }
+.pd-result--tone-success { border-left-color: var(--pd-ok); }
+.pd-result--tone-warning { border-left-color: var(--pd-warning); }
+.pd-result--tone-danger { border-left-color: var(--pd-error); }

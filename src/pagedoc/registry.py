@@ -48,10 +48,26 @@ TOP_LEVEL_COMPONENTS: frozenset[str] = frozenset(
         "browser",
         "note",
         "result",
+        "code",
+        "terminal",
         "compare",
         "flow",
         "media",
         "row",
+        "group",
+    }
+)
+
+#: Technical literal surfaces: raw bodies on a code/terminal-style
+#: background that themes treat as one family (separators, attached
+#: annotations). Marker class ``pd-tech`` is emitted on these components.
+TECHNICAL_SURFACE_COMPONENTS: frozenset[str] = frozenset(
+    {
+        "request",
+        "response",
+        "code",
+        "terminal",
+        "browser",
     }
 )
 
@@ -127,7 +143,8 @@ def _attrs(*specs: AttributeSpec) -> dict[str, AttributeSpec]:
 
 def _registry() -> dict[str, ComponentSpec]:
     container_children = TOP_LEVEL_COMPONENTS
-    top_parents = frozenset({ROOT_PARENT, "row", "compare"})
+    group_children = TOP_LEVEL_COMPONENTS - {"group"}
+    top_parents = frozenset({ROOT_PARENT, "row", "compare", "group"})
     specs = [
         ComponentSpec(
             name="request",
@@ -135,6 +152,8 @@ def _registry() -> dict[str, ComponentSpec]:
             attributes=_attrs(
                 AttributeSpec("title"),
                 AttributeSpec("lang", default="http"),
+                AttributeSpec("syntax", enum=("auto", "plain", "markup")),
+                AttributeSpec("mark"),
             ),
             allowed_parents=top_parents,
             css_class="pd-request",
@@ -147,10 +166,39 @@ def _registry() -> dict[str, ComponentSpec]:
                 AttributeSpec("title"),
                 AttributeSpec("status"),
                 AttributeSpec("lang", default="auto"),
+                AttributeSpec("syntax", enum=("auto", "plain", "markup")),
+                AttributeSpec("mark"),
             ),
             allowed_parents=top_parents,
             css_class="pd-response",
             renderer="response",
+        ),
+        ComponentSpec(
+            name="code",
+            body_mode=BodyMode.RAW,
+            attributes=_attrs(
+                AttributeSpec("title"),
+                AttributeSpec("lang", default="auto"),
+                AttributeSpec("syntax", enum=("auto", "plain", "markup")),
+                AttributeSpec("mark"),
+            ),
+            allowed_parents=top_parents,
+            css_class="pd-codeblock",
+            renderer="codeblock",
+        ),
+        ComponentSpec(
+            name="terminal",
+            body_mode=BodyMode.RAW,
+            attributes=_attrs(
+                AttributeSpec("title"),
+                AttributeSpec("prompt", default="$"),
+                AttributeSpec("lang", default="shell"),
+                AttributeSpec("syntax", enum=("auto", "plain", "markup")),
+                AttributeSpec("mark"),
+            ),
+            allowed_parents=top_parents,
+            css_class="pd-terminal",
+            renderer="terminal",
         ),
         ComponentSpec(
             name="browser",
@@ -177,20 +225,37 @@ def _registry() -> dict[str, ComponentSpec]:
         ComponentSpec(
             name="result",
             body_mode=BodyMode.MARKDOWN,
-            attributes=_attrs(AttributeSpec("title"),),
+            attributes=_attrs(
+                AttributeSpec(
+                    "tone",
+                    default="note",
+                    enum=("note", "success", "warning", "danger"),
+                ),
+                AttributeSpec("title"),
+            ),
             allowed_parents=top_parents,
             css_class="pd-result",
             renderer="result",
         ),
         ComponentSpec(
+            name="group",
+            body_mode=BodyMode.CHILDREN,
+            allowed_parents=frozenset({ROOT_PARENT, "row", "compare"}),
+            allowed_children=group_children,
+            min_children=2,
+            max_children=12,
+            css_class="pd-group",
+            renderer="group",
+        ),
+        ComponentSpec(
             name="row",
             body_mode=BodyMode.CHILDREN,
             attributes=_attrs(
-                AttributeSpec(
-                    "split",
-                    default="auto",
-                    enum=("auto", "equal", "wide-left", "wide-right"),
-                ),
+                # ``auto`` resolves via layout_hints rules; any other value
+                # must name a preset in the document theme's ``splits``
+                # mapping (validated once the theme is known — see
+                # validation.validate_layout_presets).
+                AttributeSpec("split", default="auto"),
                 AttributeSpec("align", default="start", enum=("start", "stretch")),
             ),
             allowed_parents=top_parents,

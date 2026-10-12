@@ -75,11 +75,17 @@ def render_page(
                 lines.append(_ind(_render_child(child, reg, ctx), 2))
             lines.append(_ind("</div>"))
         elif name == "footer":
+            number = page.metadata.get("page_number")
+            display = (
+                str(number)
+                if isinstance(number, int) and not isinstance(number, bool) and number > 0
+                else f"{page_index + 1} / {page_count}"
+            )
             lines.append(_ind(f'<div class="{classes}" data-pd-region="footer">'))
             lines.append(
                 _ind(
                     f'<span class="pd-page-doc">{esc(page_id)}</span>'
-                    f'<span class="pd-page-number">{page_index + 1} / {page_count}</span>',
+                    f'<span class="pd-page-number">{display}</span>',
                     2,
                 )
             )

@@ -243,7 +243,17 @@ def test_flatten_dpi_validation(tmp_path):
 def test_inspection_schema_valid(tmp_path):
     report = pagedoc.inspect_document(_doc(tmp_path))
     payload = report.to_dict()
-    assert payload["schema_version"] == INSPECTION_SCHEMA_VERSION == 1
+    assert payload["schema_version"] == INSPECTION_SCHEMA_VERSION == 2
+    # schema v2 additive keys: measured content region + every authored
+    # node box under it (any depth), in document order
+    page = payload["pages"][0]
+    assert page["content_region"] == {
+        "x": 64.0, "y": 116.0, "width": 666.0, "height": 900.0
+    }
+    placed = page["placed_blocks"]
+    assert len(placed) >= 1
+    for b in placed:
+        assert {"x", "y", "width", "height", "fit", "type", "path", "line"} <= set(b)
     assert report.document_id == "doc"
     assert report.pages_logical == 1 == report.pages_physical
     assert report.all_fit is True

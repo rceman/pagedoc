@@ -37,8 +37,10 @@ from .document import Document, load_document
 from .errors import Diagnostic, PageDocError
 from .inspection import InspectionReport, build_inspection
 from .pipeline import BuildResult, build_document
+from .registry import get_registry
 from .theme.loader import load_theme
 from .theme.model import Theme
+from .validation import validate_layout_presets
 
 PathLike = Union[str, os.PathLike]
 
@@ -112,13 +114,19 @@ class LintResult:
 
 
 def lint_document(manifest_path: PathLike) -> LintResult:
-    """Load and validate a document manifest + pages.
+    """Load and validate a document manifest + pages + theme presets.
 
     Raises ``PageDocError`` with structured diagnostics on failure.
-    Never prints; never touches the working directory.
+    Never prints; never touches the working directory. Loading the theme
+    is part of linting: named layout presets (``row split``) are defined
+    by the theme, so they can only be validated once it is known.
     """
 
     doc = load_document(os.fspath(manifest_path))
+    theme = load_theme(doc.theme, doc.manifest_dir)
+    preset_diags = validate_layout_presets(doc.pages, theme, get_registry())
+    if preset_diags:
+        raise PageDocError(preset_diags)
     return LintResult(
         document_id=doc.doc_id,
         title=doc.title,

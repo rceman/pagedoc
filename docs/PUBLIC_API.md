@@ -99,7 +99,7 @@ final file. Artifact metadata contains no timestamps or host data.
 report = compiled.inspection
 # or: report = pagedoc.inspect_document("document.yaml")
 
-payload = report.to_dict()   # deterministic dict, schema_version == 1
+payload = report.to_dict()   # deterministic dict, schema_version == 2
 text    = report.to_json()   # sort_keys=True, trailing newline
 ```
 
@@ -110,9 +110,19 @@ payload at construction, `report.diagnostics` returns frozen
 processing — mutating any returned structure never modifies the
 report.
 
-Schema v1 payload keys: `schema_version`, `document`, `manifest`,
+Schema v2 payload keys: `schema_version`, `document`, `manifest`,
 `theme`, `typography_portable`, `pages_logical`, `pages_physical`,
 `all_fit`, `composition`, `diagnostics`, `pages`.
+
+v2 is additive over v1. Every page entry additionally carries:
+
+- `content_region`: `{x, y, width, height}` of the measured content
+  region, or `null`;
+- `placed_blocks`: every authored node box under the content region —
+  at any nesting depth — in document order. Each entry:
+  `node_id`, `type` (component name or markdown node type), `kind`
+  (`page`/`component`/`markdown`), `path`, `line`, `col`, `x`, `y`,
+  `width`, `height`, `overflow_x_px`, `overflow_y_px`, `fit`.
 
 `all_fit` mirrors `CompiledDocument.fits`: true only when the build
 produced no diagnostics (overflow, dropped/missing authored blocks,

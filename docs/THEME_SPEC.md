@@ -122,7 +122,10 @@ Example:
 <row split="wide-left">
 ```
 
-The source expresses intent. The theme maps the preset to actual geometry.
+The source expresses intent. The theme maps the preset to actual
+geometry. Preset names are theme-owned: any `split` value other than
+`auto` must name a key in the theme's `splits` mapping, and unknown
+names fail theme-aware validation at lint/compile time.
 
 ## 5. Component CSS contract
 
@@ -131,9 +134,12 @@ Generated HTML should use stable semantic classes, for example:
 ```text
 .pd-request
 .pd-response
+.pd-codeblock
+.pd-terminal
 .pd-browser
 .pd-note
 .pd-result
+.pd-group
 .pd-compare
 .pd-flow
 .pd-media
@@ -141,6 +147,30 @@ Generated HTML should use stable semantic classes, for example:
 ```
 
 Themes style these classes.
+
+Supporting hooks a theme may style:
+
+```text
+.pd-tech                      marker on all raw technical surfaces
+                              (request, response, codeblock, terminal,
+                              browser) — one family for separators and
+                              attached annotations
+.pd-mark                      literal highlight span (see COMPONENTS §12b)
+.pd-tok-*                     deterministic token-colouring spans
+                              (tag, attr, value, op, text, keyword,
+                              comment, number, header, scheme, userinfo,
+                              host, query, fragment)
+.pd-term-line, .pd-term-prompt, .pd-term-output
+                              terminal transcript lines
+.pd-result--tone-{note,success,warning,danger}
+.pd-note--tone-{note,warning}
+```
+
+The secure/insecure browser indicator (`.pd-browser-secure`,
+`.pd-browser-insecure`) is an empty span with `role="img"` and an
+`aria-label`; the visible cue — a text pill, a drawn glyph, a badge —
+is theme-owned CSS (typically `::before`/`::after` box geometry), so it
+never pollutes extracted page text.
 
 Themes must not depend on source file names or page-specific IDs for normal component styling.
 

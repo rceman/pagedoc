@@ -159,3 +159,74 @@ def test_crlf_source_parses():
 def test_attribute_quote_escape():
     page = parse_body('<note title="say \\"hi\\"">\nx\n</note>\n')
     assert _comp(page).attrs["title"] == 'say "hi"'
+
+
+def test_code_component_parses():
+    page = parse_body(
+        '<code lang="http" syntax="plain">\nHTTP/1.1 200 OK\n</code>\n'
+    )
+    node = _comp(page)
+    assert node.name == "code"
+    assert node.raw == "HTTP/1.1 200 OK"
+    assert node.attrs["lang"] == "http"
+    assert node.attrs["syntax"] == "plain"
+    assert validate_page(page, get_registry()) == []
+
+
+def test_terminal_component_parses_with_defaults():
+    page = parse_body("<terminal>\n$ curl /x\nout\n</terminal>\n")
+    node = _comp(page)
+    assert node.name == "terminal"
+    assert node.attrs["prompt"] == "$"
+    assert node.attrs["lang"] == "shell"
+    assert validate_page(page, get_registry()) == []
+
+
+def test_group_component_parses_children():
+    page = parse_body(
+        "<group>\n<browser>\nhttps://a.test/x\n</browser>\n"
+        "<code>\ny\n</code>\n<result>\nz\n</result>\n</group>\n"
+    )
+    group = _comp(page)
+    assert group.name == "group"
+    assert [c.name for c in group.children] == ["browser", "code", "result"]
+    assert validate_page(page, get_registry()) == []
+
+
+def test_group_inside_compare_side():
+    page = parse_body(
+        '<compare labels="A|B">\n'
+        "<group>\n<browser>\nhttps://a.test\n</browser>\n<code>\nx\n</code>\n</group>\n"
+        "<group>\n<browser>\nhttps://a.test\n</browser>\n<code>\ny\n</code>\n</group>\n"
+        "</compare>\n"
+    )
+    compare = _comp(page)
+    assert [c.name for c in compare.children] == ["group", "group"]
+    assert validate_page(page, get_registry()) == []
+
+
+def test_result_tone_attribute():
+    page = parse_body('<result tone="danger">\nBlocked.\n</result>\n')
+    node = _comp(page)
+    assert node.attrs["tone"] == "danger"
+    assert validate_page(page, get_registry()) == []
+
+
+def test_mark_attribute_round_trips_in_ast():
+    page = parse_body('<request mark="/x">\nGET /x\n</request>\n')
+    node = _comp(page)
+    assert node.attrs["mark"] == "/x"
+    out = page.to_dict()
+    assert out["children"][0]["attrs"]["mark"] == "/x"
+
+
+def test_row_split_accepts_theme_preset_names():
+    """Preset names are theme-owned; parse must not reject unknown names
+    (theme-aware lint decides)."""
+
+    page = parse_body(
+        '<row split="nine-sixteen">\n<request>\nA\n</request>\n'
+        "<response>\nB\n</response>\n</row>\n"
+    )
+    node = _comp(page)
+    assert node.attrs["split"] == "nine-sixteen"

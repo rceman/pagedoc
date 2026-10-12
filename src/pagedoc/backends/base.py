@@ -49,6 +49,11 @@ class PageLayout:
     last_block_id: str | None = None
     block_count: int = 0
     blocks: list[PlacedBox] = field(default_factory=list)
+    # Content-region bounds (x, y, width, height) and every descendant
+    # box carrying a data-pd-node id, in document order — the per-block
+    # geometry surface consumed by InspectionReport schema v2.
+    content_rect: tuple[float, float, float, float] | None = None
+    placed: list[PlacedBox] = field(default_factory=list)
 
     @property
     def fits(self) -> bool:

@@ -5,7 +5,10 @@ result — the same measured layout that PDF serialization emits. It is
 JSON-serializable, timestamp-free, and machine-path-free beyond the
 authored manifest/page paths the caller supplied.
 
-Schema version 1.
+Schema version 2. v2 is additive over v1: every page entry additionally
+carries ``content_region`` (the measured content rectangle) and
+``placed_blocks`` (every authored node box under the content region —
+any nesting depth — in document order, with source location and fit).
 """
 
 from __future__ import annotations
@@ -19,7 +22,39 @@ from .errors import Diagnostic
 from .pipeline import BuildResult
 from .theme.model import Theme
 
-INSPECTION_SCHEMA_VERSION = 1
+INSPECTION_SCHEMA_VERSION = 2
+
+
+def _placed_block_dict(pl, box, node_map) -> dict[str, Any]:
+    ref = node_map.get(box.node_id)
+    node = ref.node if ref is not None else None
+    source = getattr(node, "source", None)
+    node_type = getattr(node, "name", None) or getattr(node, "type", None)
+    overflow_y = (
+        max(0.0, box.bottom - (pl.content_rect[1] + pl.content_rect[3]))
+        if pl.content_rect is not None
+        else 0.0
+    )
+    overflow_x = (
+        max(0.0, box.right - (pl.content_rect[0] + pl.content_rect[2]))
+        if pl.content_rect is not None
+        else 0.0
+    )
+    return {
+        "node_id": box.node_id,
+        "type": node_type,
+        "kind": ref.kind if ref is not None else None,
+        "path": source.path if source is not None else None,
+        "line": source.start_line if source is not None else None,
+        "col": source.start_col if source is not None else None,
+        "x": round(box.x, 1),
+        "y": round(box.y, 1),
+        "width": round(box.width, 1),
+        "height": round(box.height, 1),
+        "overflow_x_px": round(overflow_x, 1),
+        "overflow_y_px": round(overflow_y, 1),
+        "fit": overflow_x <= 0.0 and overflow_y <= 0.0,
+    }
 
 
 def build_inspection(
@@ -40,6 +75,16 @@ def build_inspection(
                 resolved[node_id] = value
         expected = expected_blocks.get(pl.index, 0)
         missing = max(0, expected - pl.block_count)
+        content_region = (
+            {
+                "x": round(pl.content_rect[0], 1),
+                "y": round(pl.content_rect[1], 1),
+                "width": round(pl.content_rect[2], 1),
+                "height": round(pl.content_rect[3], 1),
+            }
+            if pl.content_rect is not None
+            else None
+        )
         pages.append(
             {
                 "index": pl.index,
@@ -49,6 +94,7 @@ def build_inspection(
                 "blocks_rendered": pl.block_count,
                 "blocks_expected": expected,
                 "blocks_missing": missing,
+                "content_region": content_region,
                 "content_used_px": (
                     round(pl.content_used, 1)
                     if pl.content_used is not None
@@ -64,6 +110,10 @@ def build_inspection(
                 "overflow_node": pl.overflow_node_id,
                 "overflow_axis": pl.overflow_axis,
                 "last_block": pl.last_block_id,
+                "placed_blocks": [
+                    _placed_block_dict(pl, box, build.node_map)
+                    for box in pl.placed
+                ],
                 "resolved": resolved,
             }
         )

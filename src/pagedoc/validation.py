@@ -2,7 +2,9 @@
 
 All component rules come from registry descriptors; this module adds the
 cross-node checks (nesting, child counts, component-specific semantic
-contracts like browser's single-URL body and media's local-asset rule).
+contracts like browser's single-URL body and media's local-asset rule),
+plus the theme-aware layout-preset check that can only run once the
+document's theme is known (``validate_layout_presets``).
 """
 
 from __future__ import annotations
@@ -16,11 +18,26 @@ from .registry import ROOT_PARENT, BodyMode, ComponentSpec
 
 _REMOTE_SRC_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
+#: Components whose raw body may carry a ``mark`` literal.
+_MARK_COMPONENTS = frozenset({"request", "response", "code", "terminal"})
+
 
 def validate_page(
     page: PageNode, registry: dict[str, ComponentSpec]
 ) -> list[Diagnostic]:
     diagnostics: list[Diagnostic] = []
+    number = page.metadata.get("page_number")
+    if number is not None and (
+        not isinstance(number, int) or isinstance(number, bool) or number <= 0
+    ):
+        diagnostics.append(
+            Diagnostic(
+                page.source.path,
+                page.source.start_line,
+                1,
+                f"front matter 'page_number' must be a positive integer; found {number!r}",
+            )
+        )
     for child in page.children:
         if isinstance(child, ComponentNode):
             _validate_component(child, ROOT_PARENT, registry, diagnostics)
@@ -57,6 +74,10 @@ def _validate_component(
         _check_browser_body(node, diagnostics)
     elif node.name == "media":
         _check_media_src(node, diagnostics)
+    elif node.name == "group":
+        _check_group_annotation_order(node, diagnostics)
+    if node.name in _MARK_COMPONENTS:
+        _check_mark(node, diagnostics)
 
 
 def _check_children(
@@ -130,6 +151,86 @@ def _check_browser_body(node: ComponentNode, diagnostics: list[Diagnostic]) -> N
         )
 
 
+def _check_group_annotation_order(
+    node: ComponentNode, diagnostics: list[Diagnostic]
+) -> None:
+    """In a ``group``, annotation children (``note``/``result``) attach to
+    the technical rows above them and may only appear as trailing
+    children — a technical row after an annotation would float between
+    two attached annotations."""
+
+    seen_annotation = False
+    for child in node.children or []:
+        if child.name in ("note", "result"):
+            seen_annotation = True
+        elif seen_annotation:
+            diagnostics.append(
+                Diagnostic(
+                    child.source.path,
+                    child.source.start_line,
+                    child.source.start_col,
+                    f"<{child.name}> must not follow a note/result annotation "
+                    f"inside <{node.name}>; annotations attach at the end of a group",
+                )
+            )
+
+
+def _check_mark(node: ComponentNode, diagnostics: list[Diagnostic]) -> None:
+    """``mark`` must be a non-empty literal occurring exactly once in the
+    raw body (and, for ``terminal``, entirely inside a line's content —
+    never overlapping the prompt run)."""
+
+    span = node.source
+    mark = node.attrs.get("mark")
+    if mark is None:
+        return
+    literal = str(mark)
+    raw = node.raw or ""
+    if not literal:
+        diagnostics.append(
+            Diagnostic(
+                span.path, span.start_line, span.start_col,
+                f"attribute 'mark' on <{node.name}> must not be empty",
+            )
+        )
+        return
+    if "\n" in literal:
+        diagnostics.append(
+            Diagnostic(
+                span.path, span.start_line, span.start_col,
+                f"attribute 'mark' on <{node.name}> must be a single-line literal",
+            )
+        )
+        return
+    count = raw.count(literal)
+    if count != 1:
+        diagnostics.append(
+            Diagnostic(
+                span.path, span.start_line, span.start_col,
+                f"attribute 'mark' on <{node.name}> is {literal!r}, which "
+                f"matches {count} times in the body; exactly one match required",
+            )
+        )
+        return
+    if node.name == "terminal":
+        prompt = str(node.attrs.get("prompt", "$"))
+        prefix = f"{prompt} "
+        for line in raw.split("\n"):
+            pos = line.find(literal)
+            if pos < 0:
+                continue
+            if prompt and line.startswith(prefix) and pos < len(prefix):
+                diagnostics.append(
+                    Diagnostic(
+                        span.path, span.start_line, span.start_col,
+                        f"attribute 'mark' on <terminal> is {literal!r}, which "
+                        f"overlaps the prompt prefix; marks apply to line "
+                        f"content after the prompt",
+                    )
+                )
+            break
+
+
 def _check_media_src(node: ComponentNode, diagnostics: list[Diagnostic]) -> None:
     src = str(node.attrs.get("src", ""))
     span = node.source
@@ -158,3 +259,71 @@ def _check_media_src(node: ComponentNode, diagnostics: list[Diagnostic]) -> None
 
 def lint_diagnostics(page: PageNode, registry: dict[str, ComponentSpec]) -> list[Diagnostic]:
     return validate_page(page, registry)
+
+
+def _walk_components(children: list[PageChild]) -> list[ComponentNode]:
+    out: list[ComponentNode] = []
+    stack: list[PageChild] = list(reversed(children))
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ComponentNode):
+            out.append(node)
+            stack.extend(reversed(node.children or []))
+    return out
+
+
+def _resolved_row_split(
+    node: ComponentNode, spec: ComponentSpec
+) -> tuple[str, str]:
+    """(authored, resolved) split, mirroring render-time resolution."""
+
+    authored = str(node.attrs.get("split", "auto"))
+    if authored != "auto":
+        return authored, authored
+    rules = spec.layout_hints.get("auto_split_rules", {})
+    pair = tuple(c.name for c in (node.children or []))
+    resolved = rules.get(pair, spec.layout_hints.get("auto_split", "equal"))
+    return authored, resolved
+
+
+def validate_layout_presets(
+    pages: list[PageNode],
+    theme,
+    registry: dict[str, ComponentSpec],
+) -> list[Diagnostic]:
+    """Theme-aware check: every ``row split`` value (authored or resolved
+    from ``auto``) must name a preset in the theme's ``splits`` mapping.
+
+    Runs at lint and compile time — the parse stage is theme-agnostic by
+    design, so unknown preset names fail here with an actionable
+    diagnostic naming the theme's defined presets.
+    """
+
+    diagnostics: list[Diagnostic] = []
+    spec = registry["row"]
+    defined = sorted(theme.splits)
+    for page in pages:
+        for node in _walk_components(page.children):
+            if node.name != "row":
+                continue
+            authored, resolved = _resolved_row_split(node, spec)
+            if resolved in theme.splits:
+                continue
+            if authored == "auto":
+                msg = (
+                    f"row resolves to split preset '{resolved}' (via auto rules), "
+                    f"which theme '{theme.id}' does not define; defined presets: "
+                    f"{', '.join(defined) or 'none'}"
+                )
+            else:
+                msg = (
+                    f"attribute 'split' on <row> must be 'auto' or a split "
+                    f"preset defined by theme '{theme.id}' "
+                    f"({', '.join(defined) or 'none'}); found '{authored}'"
+                )
+            diagnostics.append(
+                Diagnostic(
+                    node.source.path, node.source.start_line, node.source.start_col, msg
+                )
+            )
+    return diagnostics

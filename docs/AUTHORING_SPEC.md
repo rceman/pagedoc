@@ -55,7 +55,9 @@ GET /api/v1/projects/user/john
 ### Optional front matter
 
 - `kind`: defaults to `content`; themes may use values such as `front-matter`;
-- `template`: optional theme-defined page template name.
+- `template`: optional theme-defined page template name;
+- `page_number`: positive integer; when present the footer renders this
+  display number verbatim instead of the computed `index / count`.
 
 Unknown front-matter keys should be preserved in the AST under metadata but may be rejected by a stricter document profile later. v1 core must not silently discard them.
 

@@ -256,21 +256,36 @@ def _measure_page(page, index: int) -> PageLayout:
     region_left = content_box.position_x
     region_right = region_left + content_box.width
     result.content_available = content_box.height
+    result.content_rect = (
+        content_box.position_x,
+        content_box.position_y,
+        content_box.width,
+        content_box.height,
+    )
 
-    # Top-level authored blocks = direct children carrying a node id.
+    # Every authored-node box under the content region (document order),
+    # plus the top-level subset used by the block-count contract.
+    placed: list[PlacedBox] = []
     blocks: list[PlacedBox] = []
-    for child in getattr(content_box, "children", None) or ():
-        nid = _attrib(child).get("data-pd-node")
-        if nid:
-            blocks.append(
-                PlacedBox(
-                    node_id=nid,
-                    x=child.position_x,
-                    y=child.position_y,
-                    width=child.width,
-                    height=child.height,
-                )
-            )
+    direct = {
+        id(child)
+        for child in getattr(content_box, "children", None) or ()
+    }
+    for box, _depth in _walk(content_box):
+        nid = _attrib(box).get("data-pd-node")
+        if not nid:
+            continue
+        placed_box = PlacedBox(
+            node_id=nid,
+            x=box.position_x,
+            y=box.position_y,
+            width=box.width,
+            height=box.height,
+        )
+        placed.append(placed_box)
+        if id(box) in direct:
+            blocks.append(placed_box)
+    result.placed = placed
     result.blocks = blocks
     result.block_count = len(blocks)
 

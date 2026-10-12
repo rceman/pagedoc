@@ -2,7 +2,9 @@
 
 Each renderer emits deterministic, semantic, fully-escaped HTML using the
 stable ``pd-*`` classes from THEME_SPEC.md. Raw bodies are emitted as
-escaped text: authored markup can never become executable markup.
+escaped text (optionally with deterministic token colouring and literal
+marks — see render/syntax.py): authored markup can never become
+executable markup.
 
 When a ``RenderCtx`` is supplied, every component element carries a
 ``data-pd-node`` id so backend layout diagnostics can point back to the
@@ -17,6 +19,7 @@ from ..ast import ComponentNode
 from ..registry import ComponentSpec
 from .context import RenderCtx
 from .markdown import _ind, esc, esc_attr, render_blocks
+from .syntax import render_raw_body, render_technical_line
 
 
 def render_component(
@@ -40,23 +43,39 @@ def _render_children(
     return "\n".join(render_component(c, registry[c.name], registry, ctx) for c in nodes)
 
 
+def _raw_surface_html(node: ComponentNode, default_lang: str) -> str:
+    """Escaped, optionally token-coloured, raw body for one component.
+
+    ``syntax`` defaults to ``plain`` (escaped text, no spans) — matching
+    the original escaped-emit contract. ``mark`` wraps one authored
+    literal in ``<span class="pd-mark">``; validation guarantees exactly
+    one occurrence, so the rendered text equals the authored bytes.
+    """
+
+    raw = node.raw or ""
+    language = str(node.attrs.get("lang", default_lang))
+    syntax = str(node.attrs.get("syntax", "plain"))
+    mark = node.attrs.get("mark")
+    return render_raw_body(raw, language, syntax, str(mark) if mark else None)
+
+
 def _render_request(node, spec, registry, ctx) -> str:
     lines = [
-        f'<figure class="pd-request" data-pd-lang="{esc_attr(node.attrs.get("lang", "http"))}"'
+        f'<figure class="pd-request pd-tech" data-pd-lang="{esc_attr(node.attrs.get("lang", "http"))}"'
         f"{_nid(node, ctx)}>"
     ]
     title = node.attrs.get("title")
     if title:
         lines.append(_ind(f'<figcaption class="pd-request-title">{esc(title)}</figcaption>'))
-    body = f'<pre class="pd-request-body"><code>{esc(node.raw or "")}</code></pre>'
-    lines.append(_ind(body))
+    body = _raw_surface_html(node, "http")
+    lines.append(_ind(f'<pre class="pd-request-body"><code>{body}</code></pre>'))
     lines.append("</figure>")
     return "\n".join(lines)
 
 
 def _render_response(node, spec, registry, ctx) -> str:
     lines = [
-        f'<figure class="pd-response" data-pd-lang="{esc_attr(node.attrs.get("lang", "auto"))}"'
+        f'<figure class="pd-response pd-tech" data-pd-lang="{esc_attr(node.attrs.get("lang", "auto"))}"'
         f"{_nid(node, ctx)}>"
     ]
     title = node.attrs.get("title")
@@ -66,16 +85,65 @@ def _render_response(node, spec, registry, ctx) -> str:
         if status:
             cap_parts.append(f'<span class="pd-response-status">{esc(status)}</span>')
         lines.append(_ind(f'<figcaption class="pd-response-title">{" ".join(cap_parts)}</figcaption>'))
-    body = f'<pre class="pd-response-body"><code>{esc(node.raw or "")}</code></pre>'
-    lines.append(_ind(body))
+    body = _raw_surface_html(node, "auto")
+    lines.append(_ind(f'<pre class="pd-response-body"><code>{body}</code></pre>'))
     lines.append("</figure>")
+    return "\n".join(lines)
+
+
+def _render_codeblock(node, spec, registry, ctx) -> str:
+    lines = [
+        f'<figure class="pd-codeblock pd-tech" data-pd-lang="{esc_attr(node.attrs.get("lang", "auto"))}"'
+        f"{_nid(node, ctx)}>"
+    ]
+    title = node.attrs.get("title")
+    if title:
+        lines.append(_ind(f'<figcaption class="pd-codeblock-title">{esc(title)}</figcaption>'))
+    body = _raw_surface_html(node, "auto")
+    lines.append(_ind(f'<pre class="pd-codeblock-body"><code>{body}</code></pre>'))
+    lines.append("</figure>")
+    return "\n".join(lines)
+
+
+def _render_terminal(node, spec, registry, ctx) -> str:
+    """Terminal transcript: lines starting with ``prompt``+space render
+    the prompt run in a distinct span; other lines are output lines."""
+
+    prompt = str(node.attrs.get("prompt", "$"))
+    language = str(node.attrs.get("lang", "shell"))
+    syntax = str(node.attrs.get("syntax", "plain"))
+    mark = node.attrs.get("mark")
+    mark = str(mark) if mark else None
+    lines = [f'<div class="pd-terminal pd-tech"{_nid(node, ctx)}>']
+    title = node.attrs.get("title")
+    if title:
+        lines.append(_ind(f'<p class="pd-terminal-title">{esc(title)}</p>'))
+    for line in (node.raw or "").split("\n"):
+        prefix = f"{prompt} "
+        if prompt and line.startswith(prefix):
+            content = render_technical_line(
+                line[len(prefix):], language, syntax, mark
+            )
+            lines.append(
+                _ind(
+                    '<div class="pd-term-line">'
+                    f'<span class="pd-term-prompt">{esc(prefix)}</span>'
+                    f"{content}</div>"
+                )
+            )
+        else:
+            content = render_technical_line(line, language, syntax, mark)
+            lines.append(
+                _ind(f'<div class="pd-term-line pd-term-output">{content}</div>')
+            )
+    lines.append("</div>")
     return "\n".join(lines)
 
 
 def _render_browser(node, spec, registry, ctx) -> str:
     raw = node.raw or ""
     url = next((ln.strip() for ln in raw.split("\n") if ln.strip()), "")
-    lines = [f'<div class="pd-browser"{_nid(node, ctx)}>']
+    lines = [f'<div class="pd-browser pd-tech"{_nid(node, ctx)}>']
     title = node.attrs.get("title")
     if title:
         lines.append(_ind(f'<div class="pd-browser-title">{esc(title)}</div>'))
@@ -108,8 +176,12 @@ def _browser_url_html(url: str) -> str:
     if parts.scheme and parts.netloc:
         cls = "pd-browser-secure" if parts.scheme == "https" else "pd-browser-insecure"
         label = "Secure" if parts.scheme == "https" else "Not secure"
+        # Semantic hook only — the visible cue (text pill, drawn icon,
+        # badge) is theme-owned CSS. Keeping the indicator text-free lets
+        # a theme draw a glyph shape without leaking text into the page's
+        # extracted reader text; the a11y label stays on the element.
         segments.append(
-            f'<span class="{cls}" role="img" aria-label="{label} connection">{label}</span>'
+            f'<span class="{cls}" role="img" aria-label="{label} connection"></span>'
         )
     body: list[str] = []
     if parts.scheme:
@@ -146,7 +218,9 @@ def _browser_url_html(url: str) -> str:
     if not body:
         body.append(f'<span class="pd-url-raw">{esc(url)}</span>')
     segments.append('<span class="pd-browser-url">' + "".join(body) + "</span>")
-    return "\n".join(segments)
+    # No whitespace between the indicator and the URL span: adjacent
+    # inline markup keeps a flex-free bar free of a stray space glyph.
+    return "".join(segments)
 
 
 def _render_note(node, spec, registry, ctx) -> str:
@@ -166,12 +240,29 @@ def _render_note(node, spec, registry, ctx) -> str:
 
 
 def _render_result(node, spec, registry, ctx) -> str:
-    lines = [f'<div class="pd-result"{_nid(node, ctx)}>']
+    tone = str(node.attrs.get("tone", "note"))
+    lines = [
+        f'<div class="pd-result pd-result--tone-{esc_attr(tone)}"{_nid(node, ctx)}>'
+    ]
     title = node.attrs.get("title")
     if title:
         lines.append(_ind(f'<p class="pd-result-title">{esc(title)}</p>'))
     if node.body:
         lines.append(_ind(render_blocks(node.body, ctx)))
+    lines.append("</div>")
+    return "\n".join(lines)
+
+
+def _render_group(node, spec, registry, ctx) -> str:
+    """Atomic vertical cluster: children attach with no inter-block gap.
+
+    A ``note``/``result`` child renders as an annotation row attached to
+    the technical surface(s) above it; the grouping semantic — "one
+    evidence unit" — is what themes bind chrome to.
+    """
+
+    lines = [f'<div class="pd-group"{_nid(node, ctx)}>']
+    lines.append(_ind(_render_children(node.children or [], registry, ctx)))
     lines.append("</div>")
     return "\n".join(lines)
 
@@ -318,9 +409,12 @@ def _render_media(node, spec, registry, ctx) -> str:
 _RENDERERS = {
     "request": _render_request,
     "response": _render_response,
+    "codeblock": _render_codeblock,
+    "terminal": _render_terminal,
     "browser": _render_browser,
     "note": _render_note,
     "result": _render_result,
+    "group": _render_group,
     "row": _render_row,
     "compare": _render_compare,
     "flow": _render_flow,
