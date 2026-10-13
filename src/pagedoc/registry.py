@@ -55,6 +55,7 @@ TOP_LEVEL_COMPONENTS: frozenset[str] = frozenset(
         "media",
         "row",
         "group",
+        "table",
     }
 )
 
@@ -144,7 +145,7 @@ def _attrs(*specs: AttributeSpec) -> dict[str, AttributeSpec]:
 def _registry() -> dict[str, ComponentSpec]:
     container_children = TOP_LEVEL_COMPONENTS
     group_children = TOP_LEVEL_COMPONENTS - {"group"}
-    top_parents = frozenset({ROOT_PARENT, "row", "compare", "group"})
+    top_parents = frozenset({ROOT_PARENT, "row", "compare", "group", "section"})
     specs = [
         ComponentSpec(
             name="request",
@@ -240,7 +241,7 @@ def _registry() -> dict[str, ComponentSpec]:
         ComponentSpec(
             name="group",
             body_mode=BodyMode.CHILDREN,
-            allowed_parents=frozenset({ROOT_PARENT, "row", "compare"}),
+            allowed_parents=frozenset({ROOT_PARENT, "row", "compare", "section"}),
             allowed_children=group_children,
             min_children=2,
             max_children=12,
@@ -334,6 +335,50 @@ def _registry() -> dict[str, ComponentSpec]:
             allowed_parents=frozenset({"flow"}),
             css_class="pd-step",
             renderer="step",
+        ),
+        ComponentSpec(
+            name="section",
+            body_mode=BodyMode.CHILDREN,
+            attributes=_attrs(
+                AttributeSpec("tag", required=True),
+                AttributeSpec("description", required=True),
+            ),
+            allowed_parents=frozenset({ROOT_PARENT}),
+            allowed_children=TOP_LEVEL_COMPONENTS,
+            min_children=0,
+            max_children=12,
+            css_class="pd-section",
+            renderer="section",
+        ),
+        ComponentSpec(
+            name="table",
+            body_mode=BodyMode.CHILDREN,
+            allowed_parents=top_parents,
+            allowed_children=frozenset({"trow"}),
+            min_children=1,
+            max_children=32,
+            css_class="pd-table-wrap",
+            renderer="table",
+        ),
+        ComponentSpec(
+            name="trow",
+            body_mode=BodyMode.CHILDREN,
+            attributes=_attrs(
+                AttributeSpec("kind", default="body", enum=("body", "header")),
+            ),
+            allowed_parents=frozenset({"table"}),
+            allowed_children=frozenset({"tcell"}),
+            min_children=1,
+            max_children=8,
+            css_class="pd-trow",
+            renderer="trow",
+        ),
+        ComponentSpec(
+            name="tcell",
+            body_mode=BodyMode.MARKDOWN,
+            allowed_parents=frozenset({"trow"}),
+            css_class="pd-tcell",
+            renderer="tcell",
         ),
     ]
     return {s.name: s for s in specs}

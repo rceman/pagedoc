@@ -58,6 +58,9 @@ GET /api/v1/projects/user/john
 - `template`: optional theme-defined page template name;
 - `page_number`: positive integer; when present the footer renders this
   display number verbatim instead of the computed `index / count`.
+- `page_marker`: string; when present the footer renders this verbatim
+  (e.g. `TOC` or `""` for front-matter pages), overriding both
+  `page_number` and the computed display.
 
 Unknown front-matter keys should be preserved in the AST under metadata but may be rejected by a stricter document profile later. v1 core must not silently discard them.
 

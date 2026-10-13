@@ -349,3 +349,39 @@ th { background: var(--pd-surface); font-weight: 600; }
 .pd-result--tone-success { border-left-color: var(--pd-ok); }
 .pd-result--tone-warning { border-left-color: var(--pd-warning); }
 .pd-result--tone-danger { border-left-color: var(--pd-error); }
+
+/* ---- section ------------------------------------------------------------ */
+
+.pd-section { margin: 0 0 14px; }
+.pd-section-heading {
+  display: grid; grid-template-columns: 200px 1fr; gap: 10px;
+  margin: 0 0 10px;
+}
+.pd-section-tag {
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--pd-accent); border-radius: 3px;
+  font-family: var(--pd-font-mono, monospace); font-weight: 700;
+  font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--pd-accent); padding: 4px 8px;
+}
+.pd-section-description {
+  display: flex; align-items: center;
+  border: 1px solid var(--pd-line); border-radius: 3px;
+  background: var(--pd-surface); padding: 4px 12px; margin: 0;
+  font-size: 11px;
+}
+.pd-section-body > * + * { margin-top: 10px; }
+.pd-section-body > * { margin-bottom: 0; }
+
+/* ---- component table ----------------------------------------------------- */
+
+.pd-table { border-collapse: collapse; width: 100%; margin: 0 0 14px; }
+.pd-tcell {
+  border: 1px solid var(--pd-line); padding: 6px 10px;
+  font-size: 10px; vertical-align: top; text-align: left;
+}
+.pd-trow--header .pd-tcell {
+  background: var(--pd-surface); font-weight: 700;
+  font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em;
+}
+.pd-tcell > :last-child { margin-bottom: 0; }

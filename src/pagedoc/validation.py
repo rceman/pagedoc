@@ -38,6 +38,16 @@ def validate_page(
                 f"front matter 'page_number' must be a positive integer; found {number!r}",
             )
         )
+    marker = page.metadata.get("page_marker")
+    if marker is not None and not isinstance(marker, str):
+        diagnostics.append(
+            Diagnostic(
+                page.source.path,
+                page.source.start_line,
+                1,
+                f"front matter 'page_marker' must be a string; found {marker!r}",
+            )
+        )
     for child in page.children:
         if isinstance(child, ComponentNode):
             _validate_component(child, ROOT_PARENT, registry, diagnostics)

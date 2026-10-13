@@ -76,8 +76,11 @@ def render_page(
             lines.append(_ind("</div>"))
         elif name == "footer":
             number = page.metadata.get("page_number")
+            marker = page.metadata.get("page_marker")
             display = (
-                str(number)
+                str(marker)
+                if isinstance(marker, str)
+                else str(number)
                 if isinstance(number, int) and not isinstance(number, bool) and number > 0
                 else f"{page_index + 1} / {page_count}"
             )

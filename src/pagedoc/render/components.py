@@ -406,6 +406,82 @@ def _render_media(node, spec, registry, ctx) -> str:
     return "\n".join(lines)
 
 
+def _render_section(node, spec, registry, ctx) -> str:
+    """Labeled section: a tag/description heading above child content.
+
+    Generic "named ruleset" — the heading states the label and its
+    summary; children (groups, rows, tables, media, …) are the section's
+    entries. Colour/geometry is theme-owned.
+    """
+
+    tag = str(node.attrs.get("tag", ""))
+    description = str(node.attrs.get("description", ""))
+    lines = [
+        f'<section class="pd-section"{_nid(node, ctx)}>',
+        _ind('<div class="pd-section-heading">'),
+        _ind(f'<span class="pd-section-tag">{esc(tag)}</span>', 2),
+        _ind(f'<p class="pd-section-description">{esc(description)}</p>', 2),
+        _ind("</div>"),
+    ]
+    children = node.children or []
+    if children:
+        lines.append(_ind('<div class="pd-section-body">'))
+        for child in children:
+            inner = render_component(child, registry[child.name], registry, ctx)
+            lines.append(_ind(inner, 2))
+        lines.append(_ind("</div>"))
+    lines.append("</section>")
+    return "\n".join(lines)
+
+
+def _render_table(node, spec, registry, ctx) -> str:
+    """Component table: trow/tcell children, header rows emit ``th``.
+
+    Unlike the Markdown pipe-table (inline single-line cells), this form
+    holds block-level cell content and keeps every cell's source span.
+    """
+
+    rows = node.children or []
+    header_rows = [r for r in rows if str(r.attrs.get("kind", "body")) == "header"]
+    body_rows = [r for r in rows if str(r.attrs.get("kind", "body")) != "header"]
+    lines = [f'<table class="pd-table"{_nid(node, ctx)}>']
+    if header_rows:
+        lines.append(_ind("<thead>"))
+        for row in header_rows:
+            lines.append(_ind(_render_trow(row, spec, registry, ctx), 2))
+        lines.append(_ind("</thead>"))
+    if body_rows:
+        lines.append(_ind("<tbody>"))
+        for row in body_rows:
+            lines.append(_ind(_render_trow(row, spec, registry, ctx), 2))
+        lines.append(_ind("</tbody>"))
+    lines.append("</table>")
+    return "\n".join(lines)
+
+
+def _render_trow(node, spec, registry, ctx) -> str:
+    is_header = str(node.attrs.get("kind", "body")) == "header"
+    tag = "th" if is_header else "td"
+    cells = [f'<tr class="pd-trow pd-trow--{"header" if is_header else "body"}"{_nid(node, ctx)}>']
+    for cell in node.children or []:
+        cells.append(_ind(_render_tcell_html(cell, tag, ctx)))
+    cells.append("</tr>")
+    return "\n".join(cells)
+
+
+def _render_tcell_html(node, tag: str, ctx) -> str:
+    inner = render_blocks(node.body, ctx) if node.body else ""
+    if not inner.strip():
+        return f'<{tag} class="pd-tcell"{_nid(node, ctx)}></{tag}>'
+    return f'<{tag} class="pd-tcell"{_nid(node, ctx)}>\n{_ind(inner)}\n</{tag}>'
+
+
+def _render_tcell(node, spec, registry, ctx) -> str:
+    # Standalone dispatch (validation guarantees a trow parent): emit a
+    # body cell; header rows override via _render_trow above.
+    return _render_tcell_html(node, "td", ctx)
+
+
 _RENDERERS = {
     "request": _render_request,
     "response": _render_response,
@@ -420,4 +496,8 @@ _RENDERERS = {
     "flow": _render_flow,
     "step": _render_step,
     "media": _render_media,
+    "section": _render_section,
+    "table": _render_table,
+    "trow": _render_trow,
+    "tcell": _render_tcell,
 }

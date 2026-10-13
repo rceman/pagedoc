@@ -464,3 +464,122 @@ Each component descriptor should define:
 - deterministic layout hints where applicable.
 
 The registry is the canonical component contract. Parser, validator, renderer, and documentation must not maintain divergent copies of these rules.
+
+## 12. section
+
+A labeled ruleset: a `tag`/`description` heading strip above child
+entries.
+
+Body mode: `children`.
+
+Allowed attributes:
+
+- `tag`: required short label (for example `MINIMUM`, `SOURCE`);
+- `description`: required one-line summary.
+
+Children: 0 to 12 top-level components (`group`, `row`, `code`,
+`table`, `media`, `note`, `result`, …). `section` cannot be nested
+inside `section` or any container — it is a top-level page component.
+
+Example — one two-column rule row:
+
+```text
+<section tag="STOP" description="Pause before the next step creates external impact">
+
+<row>
+
+<group>
+
+<code syntax="plain">
+other users / employees are off limits
+</code>
+
+<note>
+Do not fire visible payloads at another person's session without permission.
+</note>
+
+</group>
+
+<group>
+
+<code syntax="plain">
+load / cost / destructive changes
+</code>
+
+<note>
+Do not create real cost or irreversible damage just to raise severity.
+</note>
+
+</group>
+
+</row>
+
+</section>
+```
+
+The section heading is semantic chrome (the label and its summary);
+colour and geometry are theme-owned. A `group` child keeps its attached
+annotation semantics.
+
+## 13. table / trow / tcell
+
+A genuine table whose cells hold block-level Markdown — unlike the
+Markdown pipe-table (inline single-line cells), this form preserves
+multi-line cell content and per-cell source spans.
+
+Body mode: `children` for `table` and `trow`; `markdown` for `tcell`.
+
+Structure: `table` contains 1-32 `trow` children; each `trow` contains
+1-8 `tcell` children.
+
+Allowed `trow` attributes:
+
+- `kind`: `body` (default) or `header` — header rows emit `th` cells
+  inside `thead`.
+
+Example:
+
+```text
+<table>
+
+<trow kind="header">
+
+<tcell>
+Stage
+</tcell>
+
+<tcell>
+Route A
+</tcell>
+
+</trow>
+
+<trow>
+
+<tcell>
+RAW RESPONSE
+</tcell>
+
+<tcell>
+&lt;div id="out"&gt;escaped markup&lt;/div&gt;
+
+second line of the same cell
+</tcell>
+
+</trow>
+
+</table>
+```
+
+Rules:
+
+- column widths are theme-owned; authors do not specify pixel widths;
+- cell bodies are Markdown (inline code, emphasis, multiple paragraphs);
+- `trow`/`tcell` are only valid inside `table`/`trow`.
+
+## 14. Front matter: `page_marker`
+
+Optional front-matter key `page_marker` (string) overrides the footer
+display string — used by front-matter pages (for example `TOC`) or any
+page whose displayed marker is not its physical page number. When
+absent, `page_number` (or the page's position) is shown as before.
