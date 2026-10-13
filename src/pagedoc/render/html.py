@@ -55,8 +55,14 @@ def render_page(
     region_names = (
         list(ctx.theme.regions) if ctx.theme is not None else ["header", "content", "footer"]
     )
+    page_classes = f"pd-page pd-page--kind-{esc_attr(page.kind)}"
+    if page.template:
+        page_classes += f" pd-page--template-{esc_attr(page.template)}"
+    density = page.metadata.get("density")
+    if isinstance(density, str) and density:
+        page_classes += f" pd-page--density-{esc_attr(density)}"
     lines = [
-        f'<section class="pd-page pd-page--kind-{esc_attr(page.kind)}"'
+        f'<section class="{page_classes}"'
         f' id="pd-page-{esc_attr(page_id)}" data-pd-page="{esc_attr(page_id)}"'
         f' data-pd-node="{page_node_id}">',
     ]
@@ -84,10 +90,17 @@ def render_page(
                 if isinstance(number, int) and not isinstance(number, bool) and number > 0
                 else f"{page_index + 1} / {page_count}"
             )
+            stamp = page.metadata.get("page_stamp")
             lines.append(_ind(f'<div class="{classes}" data-pd-region="footer">'))
+            stamp_html = (
+                f'<span class="pd-page-stamp">{esc(str(stamp))}</span>'
+                if isinstance(stamp, str) and stamp
+                else ""
+            )
             lines.append(
                 _ind(
                     f'<span class="pd-page-doc">{esc(page_id)}</span>'
+                    f'{stamp_html}'
                     f'<span class="pd-page-number">{display}</span>',
                     2,
                 )

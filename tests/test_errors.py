@@ -102,16 +102,18 @@ def test_row_wrong_child_count():
     )
     diags = validate_page(page, get_registry())
     assert len(diags) == 1
-    assert "row requires exactly 2 children; found 1" in diags[0].message
+    assert "requires between 2 and 6 children; found 1" in diags[0].message
 
 
 def test_row_too_many_children():
     page = parse_body(
         "<row>\n<request>\nG\n</request>\n<request>\nG\n</request>\n"
+        "<request>\nG\n</request>\n<request>\nG\n</request>\n"
+        "<request>\nG\n</request>\n<request>\nG\n</request>\n"
         "<request>\nG\n</request>\n</row>\n"
     )
     diags = validate_page(page, get_registry())
-    assert any("exactly 2 children; found 3" in d.message for d in diags)
+    assert any("between 2 and 6 children; found 7" in d.message for d in diags)
 
 
 def test_prose_inside_row_rejected():

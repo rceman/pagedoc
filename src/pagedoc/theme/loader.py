@@ -107,6 +107,17 @@ def _load_theme_text(theme_text: str, theme_path: str, theme_dir: str) -> Theme:
             raise _err(theme_path, f"split '{k}' must be a list of positive numbers")
         splits[str(k)] = tuple(float(x) for x in v)
 
+    def _named_px_map(key: str) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for k, v in (data.get(key) or {}).items():
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
+                raise _err(theme_path, f"{key} '{k}' must be a non-negative number")
+            out[str(k)] = float(v)
+        return out
+
+    gaps = _named_px_map("gaps")
+    media_sizes = _named_px_map("media_sizes")
+
     fonts: dict[str, FontSpec] = {}
     for k, v in (data.get("fonts") or {}).items():
         if not isinstance(v, dict) or not isinstance(v.get("family"), str):
@@ -141,6 +152,8 @@ def _load_theme_text(theme_text: str, theme_path: str, theme_dir: str) -> Theme:
         regions=regions,
         spacing=spacing,
         splits=splits,
+        gaps=gaps,
+        media_sizes=media_sizes,
         fonts=fonts,
         css=css_text,
         base_dir=theme_dir,
@@ -284,6 +297,30 @@ def theme_geometry_css(theme: Theme, base_dir: str | None = None) -> str:
             lines.append(
                 f".pd-row--split-{name} .pd-row-cell{sel} {{ flex: {ratio:g} 1 0; }}"
             )
+            # same preset applied to a table: nth-cell width ratio
+            pct = ratio / sum(ratios) * 100
+            lines.append(
+                f".pd-table--split-{name} .pd-tcell{sel} {{ width: {pct:g}%; }}"
+            )
+    for name, value in sorted(theme.gaps.items()):
+        lines.append(
+            f".pd-page-content > .pd-gap-{name} {{ margin-bottom: {value:g}px; }}"
+        )
+        # page-level density preset: sets the baseline block gap
+        lines.append(
+            f".pd-page--density-{name} .pd-page-content > * "
+            f"{{ margin-bottom: {value:g}px; }}"
+        )
+    for name, value in sorted(theme.media_sizes.items()):
+        lines.append(
+            f".pd-media--size-{name} .pd-media-img {{ height: {value:g}px; }}"
+        )
+        # Fixed-height table frame (shared named-size namespace): clips
+        # rows that exceed the authored frame height.
+        lines.append(
+            f".pd-table-wrap--size-{name} {{ height: {value:g}px; "
+            f"overflow: hidden; }}"
+        )
     for role, font in sorted(theme.fonts.items()):
         if font.source:
             src = font.source

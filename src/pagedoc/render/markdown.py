@@ -77,7 +77,9 @@ def _inline(node: MarkdownNode) -> str:
     if t == "softbreak":
         return "\n"
     if t == "hardbreak":
-        return "<br>\n"
+        # No trailing newline: under pre-line/pre-wrap a literal newline
+        # after <br> would render as a second (phantom) line break.
+        return "<br>"
     return esc(node.text or "")
 
 

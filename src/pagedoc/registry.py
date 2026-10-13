@@ -13,6 +13,8 @@ Body modes (AUTHORING_SPEC.md section 6):
 
 from __future__ import annotations
 
+import dataclasses
+
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import Enum
@@ -262,7 +264,7 @@ def _registry() -> dict[str, ComponentSpec]:
             allowed_parents=top_parents,
             allowed_children=container_children,
             min_children=2,
-            max_children=2,
+            max_children=6,
             css_class="pd-row",
             renderer="row",
             layout_hints={
@@ -323,6 +325,8 @@ def _registry() -> dict[str, ComponentSpec]:
                 AttributeSpec("alt", required=True),
                 AttributeSpec("fit", default="contain", enum=("contain", "cover")),
                 AttributeSpec("title"),
+                # named media-height preset defined by theme media_sizes
+                AttributeSpec("size", default="auto"),
             ),
             allowed_parents=top_parents,
             css_class="pd-media",
@@ -353,6 +357,13 @@ def _registry() -> dict[str, ComponentSpec]:
         ComponentSpec(
             name="table",
             body_mode=BodyMode.CHILDREN,
+            attributes=_attrs(
+                # column-width preset, same namespace as row splits
+                AttributeSpec("split", default="auto"),
+                # optional fixed frame height, same named-size namespace
+                # as media (clipped like the legacy table-wrap).
+                AttributeSpec("size", default="auto"),
+            ),
             allowed_parents=top_parents,
             allowed_children=frozenset({"trow"}),
             min_children=1,
@@ -381,7 +392,22 @@ def _registry() -> dict[str, ComponentSpec]:
             renderer="tcell",
         ),
     ]
-    return {s.name: s for s in specs}
+    # ``gap`` is a shared optional attribute on every top-level component:
+    # a theme-owned named spacing preset (see theme.yaml ``gaps``) that
+    # overrides the generated block spacing after this block. ``gap`` on a
+    # nested component is a validation error — spacing between a group's
+    # attached children is structural, not authored.
+    gap_attr = AttributeSpec("gap")
+    widened = [
+        dataclasses.replace(
+            spec,
+            attributes={**spec.attributes, "gap": spec.attributes.get("gap", gap_attr)},
+        )
+        if spec.name in TOP_LEVEL_COMPONENTS or spec.name == "section"
+        else spec
+        for spec in specs
+    ]
+    return {s.name: s for s in widened}
 
 
 def get_registry() -> dict[str, ComponentSpec]:

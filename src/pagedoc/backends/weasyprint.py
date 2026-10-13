@@ -69,8 +69,9 @@ _probe_done = False
 _SOURCE_DATE_EPOCH = "1700000000"
 
 # Sub-pixel slack below which a crossing is considered rendering noise,
-# not a real overflow.
-_EPSILON = 0.1
+# not a real overflow. Half a CSS pixel is invisible at any render scale
+# and absorbs backend rounding on collapsed table borders/flex edges.
+_EPSILON = 0.5
 
 
 @contextmanager
@@ -315,8 +316,10 @@ def _measure_page(page, index: int) -> PageLayout:
             best = cand
 
     result.content_used = max(0.0, max_bottom - region_top)
-    result.overflow_px = max(0.0, max_bottom - region_bottom)
-    result.width_overflow_px = max(0.0, max_right - region_right)
+    v_total = max(0.0, max_bottom - region_bottom)
+    h_total = max(0.0, max_right - region_right)
+    result.overflow_px = v_total if v_total > _EPSILON else 0.0
+    result.width_overflow_px = h_total if h_total > _EPSILON else 0.0
 
     last_block: PlacedBox | None = None
     for blk in blocks:

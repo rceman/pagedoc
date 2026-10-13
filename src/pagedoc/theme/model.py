@@ -39,6 +39,11 @@ class Theme:
     regions: dict[str, Rect] = field(default_factory=dict)
     spacing: dict[str, float] = field(default_factory=dict)
     splits: dict[str, tuple[float, ...]] = field(default_factory=dict)
+    # named block-spacing presets for the shared ``gap`` attribute
+    # (override spacing.block for one authored block)
+    gaps: dict[str, float] = field(default_factory=dict)
+    # named media-height presets for media ``size`` (frame height in px)
+    media_sizes: dict[str, float] = field(default_factory=dict)
     fonts: dict[str, FontSpec] = field(default_factory=dict)
     css: str = ""
     base_dir: str | None = None  # filesystem dir for font/css resolution

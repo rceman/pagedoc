@@ -28,7 +28,21 @@ def render_component(
     registry: dict[str, ComponentSpec],
     ctx: RenderCtx | None = None,
 ) -> str:
-    return _RENDERERS[spec.renderer](node, spec, registry, ctx)
+    html = _RENDERERS[spec.renderer](node, spec, registry, ctx)
+    gap = node.attrs.get("gap")
+    if isinstance(gap, str) and gap:
+        # Every renderer emits its root element first; the first class
+        # attribute is therefore always the component's own. Theme-owned
+        # ``gaps`` presets become ``pd-gap-<name>`` on the root element.
+        marker = 'class="'
+        idx = html.find(marker)
+        if idx >= 0:
+            html = (
+                html[: idx + len(marker)]
+                + f"pd-gap-{esc_attr(gap)} "
+                + html[idx + len(marker) :]
+            )
+    return html
 
 
 def _nid(node: ComponentNode, ctx: RenderCtx | None) -> str:
@@ -387,11 +401,13 @@ def _render_step(node, spec, registry, ctx) -> str:
 
 def _render_media(node, spec, registry, ctx) -> str:
     fit = str(node.attrs.get("fit", "contain"))
+    size = str(node.attrs.get("size", "auto"))
     src = str(node.attrs.get("src", ""))
     alt = str(node.attrs.get("alt", ""))
     if ctx is not None:
         src = ctx.media_url(src)
-    lines = [f'<figure class="pd-media pd-media--fit-{esc_attr(fit)}"{_nid(node, ctx)}>']
+    size_cls = f" pd-media--size-{esc_attr(size)}" if size != "auto" else ""
+    lines = [f'<figure class="pd-media pd-media--fit-{esc_attr(fit)}{size_cls}"{_nid(node, ctx)}>']
     lines.append(_ind(f'<img class="pd-media-img" src="{esc_attr(src)}" alt="{esc_attr(alt)}">'))
     title = node.attrs.get("title")
     caption = render_blocks(node.body, ctx) if node.body else ""
@@ -444,7 +460,14 @@ def _render_table(node, spec, registry, ctx) -> str:
     rows = node.children or []
     header_rows = [r for r in rows if str(r.attrs.get("kind", "body")) == "header"]
     body_rows = [r for r in rows if str(r.attrs.get("kind", "body")) != "header"]
-    lines = [f'<table class="pd-table"{_nid(node, ctx)}>']
+    split = str(node.attrs.get("split", "auto"))
+    split_cls = f" pd-table--split-{esc_attr(split)}" if split != "auto" else ""
+    size = str(node.attrs.get("size", "auto"))
+    wrap_cls = (
+        f" pd-table-wrap--size-{esc_attr(size)}" if size != "auto" else ""
+    )
+    lines = [f'<div class="pd-table-wrap{wrap_cls}"{_nid(node, ctx)}>']
+    lines.append(_ind(f'<table class="pd-table{split_cls}">'))
     if header_rows:
         lines.append(_ind("<thead>"))
         for row in header_rows:
@@ -456,24 +479,25 @@ def _render_table(node, spec, registry, ctx) -> str:
             lines.append(_ind(_render_trow(row, spec, registry, ctx), 2))
         lines.append(_ind("</tbody>"))
     lines.append("</table>")
+    lines.append("</div>")
     return "\n".join(lines)
 
 
 def _render_trow(node, spec, registry, ctx) -> str:
     is_header = str(node.attrs.get("kind", "body")) == "header"
     tag = "th" if is_header else "td"
+    # compact markup: whitespace between <td> tags and cell content would
+    # become literal text nodes inside the cell — anonymous boxes that
+    # inflate table row heights.
     cells = [f'<tr class="pd-trow pd-trow--{"header" if is_header else "body"}"{_nid(node, ctx)}>']
-    for cell in node.children or []:
-        cells.append(_ind(_render_tcell_html(cell, tag, ctx)))
+    cells += [_render_tcell_html(cell, tag, ctx) for cell in (node.children or [])]
     cells.append("</tr>")
-    return "\n".join(cells)
+    return "".join(cells)
 
 
 def _render_tcell_html(node, tag: str, ctx) -> str:
     inner = render_blocks(node.body, ctx) if node.body else ""
-    if not inner.strip():
-        return f'<{tag} class="pd-tcell"{_nid(node, ctx)}></{tag}>'
-    return f'<{tag} class="pd-tcell"{_nid(node, ctx)}>\n{_ind(inner)}\n</{tag}>'
+    return f'<{tag} class="pd-tcell"{_nid(node, ctx)}>{inner}</{tag}>'
 
 
 def _render_tcell(node, spec, registry, ctx) -> str:

@@ -48,6 +48,26 @@ def validate_page(
                 f"front matter 'page_marker' must be a string; found {marker!r}",
             )
         )
+    stamp = page.metadata.get("page_stamp")
+    if stamp is not None and not isinstance(stamp, str):
+        diagnostics.append(
+            Diagnostic(
+                page.source.path,
+                page.source.start_line,
+                1,
+                f"front matter 'page_stamp' must be a string; found {stamp!r}",
+            )
+        )
+    density = page.metadata.get("density")
+    if density is not None and not isinstance(density, str):
+        diagnostics.append(
+            Diagnostic(
+                page.source.path,
+                page.source.start_line,
+                1,
+                f"front matter 'density' must be a string; found {density!r}",
+            )
+        )
     for child in page.children:
         if isinstance(child, ComponentNode):
             _validate_component(child, ROOT_PARENT, registry, diagnostics)
@@ -77,6 +97,17 @@ def _validate_component(
     if spec.body_mode is BodyMode.CHILDREN:
         children = node.children or []
         _check_children(node, spec, children, registry, diagnostics)
+
+    if node.attrs.get("gap") is not None and parent != ROOT_PARENT:
+        diagnostics.append(
+            Diagnostic(
+                span.path,
+                span.start_line,
+                span.start_col,
+                f"attribute 'gap' is only valid on top-level components "
+                f"(page children); <{node.name}> is inside '{parent}'",
+            )
+        )
 
     if node.name == "compare":
         _check_compare_labels(node, diagnostics)
@@ -312,8 +343,64 @@ def validate_layout_presets(
     diagnostics: list[Diagnostic] = []
     spec = registry["row"]
     defined = sorted(theme.splits)
+    defined_gaps = sorted(theme.gaps)
+    defined_media = sorted(theme.media_sizes)
     for page in pages:
+        density = page.metadata.get("density")
+        if density is not None and str(density) not in theme.gaps:
+            diagnostics.append(Diagnostic(
+                page.source.path, page.source.start_line, 1,
+                f"front matter 'density' must name a gap preset defined by "
+                f"theme '{theme.id}' ({', '.join(defined_gaps) or 'none'}); "
+                f"found '{density}'",
+            ))
         for node in _walk_components(page.children):
+            # shared gap preset: any top-level component
+            gap = node.attrs.get("gap")
+            if gap is not None and str(gap) not in theme.gaps:
+                diagnostics.append(Diagnostic(
+                    node.source.path, node.source.start_line,
+                    node.source.start_col,
+                    f"attribute 'gap' on <{node.name}> must name a gap "
+                    f"preset defined by theme '{theme.id}' "
+                    f"({', '.join(defined_gaps) or 'none'}); "
+                    f"found '{gap}'",
+                ))
+            if node.name == "media":
+                size = node.attrs.get("size")
+                if size is not None and str(size) != "auto" \
+                        and str(size) not in theme.media_sizes:
+                    diagnostics.append(Diagnostic(
+                        node.source.path, node.source.start_line,
+                        node.source.start_col,
+                        f"attribute 'size' on <media> must be 'auto' or a "
+                        f"media_size preset defined by theme '{theme.id}' "
+                        f"({', '.join(defined_media) or 'none'}); "
+                        f"found '{size}'",
+                    ))
+            if node.name == "table":
+                tsize = node.attrs.get("size")
+                if tsize is not None and str(tsize) != "auto" \
+                        and str(tsize) not in theme.media_sizes:
+                    diagnostics.append(Diagnostic(
+                        node.source.path, node.source.start_line,
+                        node.source.start_col,
+                        f"attribute 'size' on <table> must be 'auto' or a "
+                        f"media_size preset defined by theme '{theme.id}' "
+                        f"({', '.join(defined_media) or 'none'}); "
+                        f"found '{tsize}'",
+                    ))
+                tsplit = node.attrs.get("split")
+                if tsplit is not None and str(tsplit) != "auto" \
+                        and str(tsplit) not in theme.splits:
+                    diagnostics.append(Diagnostic(
+                        node.source.path, node.source.start_line,
+                        node.source.start_col,
+                        f"attribute 'split' on <table> must be 'auto' or a "
+                        f"split preset defined by theme '{theme.id}' "
+                        f"({', '.join(defined) or 'none'}); "
+                        f"found '{tsplit}'",
+                    ))
             if node.name != "row":
                 continue
             authored, resolved = _resolved_row_split(node, spec)
