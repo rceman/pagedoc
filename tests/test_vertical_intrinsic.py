@@ -248,3 +248,82 @@ def test_fitting_page_absent_from_trace(tmp_path):
     _, build = _build(tmp_path, ["A normal fitting page.\n"])
     assert build.composition.pages == []
     assert build.composition.layout_passes == 1
+
+
+@pytest.mark.parametrize(
+    "theme_ref", ["default", BOOK_THEME], ids=["builtin", "book-v2"]
+)
+def test_horizontal_compare_equal_height_visible_surfaces(tmp_path, theme_ref):
+    """Horizontal compare: direct and grouped inner technical surfaces stretch
+    so both sides share the same bottom Y coordinate."""
+    body = (
+        '<compare layout="horizontal" labels="Short|Tall">\n'
+        '<request title="Req">\nGET /a HTTP/1.1\n</request>\n'
+        '<response title="Resp" status="200">\n'
+        "HTTP/1.1 200 OK\nContent-Type: application/json\n\n"
+        '{"a": 1,\n "b": 2,\n "c": 3}\n'
+        "</response>\n"
+        "</compare>\n"
+    )
+    _, build = _build(tmp_path, body, theme_ref)
+    req_bodies = _boxes_by_class(build, "pd-request-body")
+    resp_bodies = _boxes_by_class(build, "pd-response-body")
+    assert req_bodies and resp_bodies
+    req_box = req_bodies[0]
+    resp_box = resp_bodies[0]
+    req_bottom = req_box.position_y + req_box.border_height()
+    resp_bottom = resp_box.position_y + resp_box.border_height()
+    assert abs(req_bottom - resp_bottom) < 1.0
+
+
+@pytest.mark.parametrize(
+    "theme_ref", ["default", BOOK_THEME], ids=["builtin", "book-v2"]
+)
+def test_horizontal_compare_grouped_equal_height_surfaces(tmp_path, theme_ref):
+    """Horizontal compare with <group> sides: each side's last technical
+    surface stretches to the shared row bottom."""
+    body = (
+        '<compare layout="horizontal" labels="Admin|Member">\n'
+        "<group>\n"
+        "<browser>\nhttps://app.example.test/admin\n</browser>\n"
+        '<code lang="html">\n<ul>\n  <li>a</li>\n  <li>b</li>\n  <li>c</li>\n</ul>\n</code>\n'
+        "</group>\n"
+        "<group>\n"
+        "<browser>\nhttps://app.example.test/admin\n</browser>\n"
+        '<code lang="html">\n<div>403 Forbidden</div>\n</code>\n'
+        "</group>\n"
+        "</compare>\n"
+    )
+    _, build = _build(tmp_path, body, theme_ref)
+    code_bodies = [
+        b for b in _boxes_by_class(build, "pd-codeblock-body")
+        if b.element_tag == "pre" and type(b).__name__ == "BlockBox"
+    ]
+    assert len(code_bodies) == 2
+    b0 = code_bodies[0].position_y + code_bodies[0].border_height()
+    b1 = code_bodies[1].position_y + code_bodies[1].border_height()
+    assert abs(b0 - b1) < 1.0
+
+
+@pytest.mark.parametrize(
+    "theme_ref", ["default", BOOK_THEME], ids=["builtin", "book-v2"]
+)
+def test_row_stretch_equal_height_visible_surfaces(tmp_path, theme_ref):
+    """Row with align=stretch: shorter cell's inner surface stretches to match
+    the taller sibling's bottom Y coordinate."""
+    body = (
+        '<row split="equal" align="stretch">\n'
+        '<code title="Short">\nconst x = 1;\n</code>\n'
+        '<code title="Tall">\nconst x = 1;\nconst y = 2;\nconst z = 3;\n</code>\n'
+        "</row>\n"
+    )
+    _, build = _build(tmp_path, body, theme_ref)
+    code_bodies = [
+        b for b in _boxes_by_class(build, "pd-codeblock-body")
+        if b.element_tag == "pre" and type(b).__name__ == "BlockBox"
+    ]
+    assert len(code_bodies) == 2
+    b0 = code_bodies[0].position_y + code_bodies[0].border_height()
+    b1 = code_bodies[1].position_y + code_bodies[1].border_height()
+    assert abs(b0 - b1) < 1.0
+

@@ -302,6 +302,43 @@ def theme_geometry_css(theme: Theme, base_dir: str | None = None) -> str:
             lines.append(
                 f".pd-table--split-{name} .pd-tcell{sel} {{ width: {pct:g}%; }}"
             )
+    lines.extend(
+        [
+            ".pd-compare--layout-horizontal > .pd-compare-sides { align-items: stretch; }",
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side "
+            "{ display: flex; flex-direction: column; }",
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > .pd-compare-label "
+            "{ flex: 0 0 auto; }",
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > :last-child "
+            "{ flex: 1 0 auto; margin-bottom: 0; }",
+            ".pd-row--align-stretch > .pd-row-cell > :last-child { height: 100%; margin-bottom: 0; }",
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > .pd-group, "
+            ".pd-row--align-stretch > .pd-row-cell > .pd-group { display: flex; flex-direction: column; }",
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > .pd-group > :last-child, "
+            ".pd-row--align-stretch > .pd-row-cell > .pd-group > :last-child "
+            "{ flex: 1 0 auto; margin-bottom: 0; }",
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > figure.pd-tech:last-child, "
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > .pd-group > figure.pd-tech:last-child, "
+            ".pd-row--align-stretch > .pd-row-cell > figure.pd-tech:last-child, "
+            ".pd-row--align-stretch > .pd-row-cell > .pd-group > figure.pd-tech:last-child "
+            "{ display: flex; flex-direction: column; }",
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > figure.pd-tech:last-child > figcaption, "
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > .pd-group > figure.pd-tech:last-child > figcaption, "
+            ".pd-row--align-stretch > .pd-row-cell > figure.pd-tech:last-child > figcaption, "
+            ".pd-row--align-stretch > .pd-row-cell > .pd-group > figure.pd-tech:last-child > figcaption "
+            "{ flex: 0 0 auto; }",
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > figure.pd-tech:last-child > pre, "
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > .pd-group > figure.pd-tech:last-child > pre, "
+            ".pd-row--align-stretch > .pd-row-cell > figure.pd-tech:last-child > pre, "
+            ".pd-row--align-stretch > .pd-row-cell > .pd-group > figure.pd-tech:last-child > pre "
+            "{ flex: 1 0 auto; }",
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > :is(.pd-note, .pd-result):last-child, "
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > .pd-group > :is(.pd-note, .pd-result):last-child, "
+            ".pd-row--align-stretch > .pd-row-cell > :is(.pd-note, .pd-result):last-child, "
+            ".pd-row--align-stretch > .pd-row-cell > .pd-group > :is(.pd-note, .pd-result):last-child "
+            "{ justify-content: flex-start; }",
+        ]
+    )
     for name, value in sorted(theme.gaps.items()):
         lines.append(
             f".pd-page-content > .pd-gap-{name} {{ margin-bottom: {value:g}px; }}"
