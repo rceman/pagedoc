@@ -150,6 +150,45 @@ def _cmd_inspect(args) -> int:
     return 0 if report.all_fit else 1
 
 
+def _cmd_audit(args) -> int:
+    try:
+        compiled = compile_document(args.document)
+        report = compiled.audit_layout(rules=args.rules)
+    except PageDocError as e:
+        _print_diagnostics(e)
+        return 1
+
+    if args.json_out:
+        with open(args.json_out, "w", encoding="utf-8") as f:
+            f.write(report.to_json())
+    if args.debug_dir:
+        page_indices = None
+        if args.pages:
+            wanted = {p.strip() for p in args.pages}
+            page_indices = [
+                g.index for g in report.geometries if g.page_id in wanted or str(g.index) in wanted
+            ]
+        compiled.write_debug_artifacts(
+            args.debug_dir, rules=args.rules, page_indices=page_indices
+        )
+
+    if args.json:
+        sys.stdout.write(report.to_json())
+    else:
+        print(
+            f"audit: {report.document_id} ({report.to_dict()['pages_audited']} pages)  "
+            f"errors={report.error_count}  warnings={report.warning_count}  "
+            f"status={'PASS' if report.passed else 'FAIL'}"
+        )
+        for f in report.findings:
+            tip_str = f"Tip {f.tip_number:02d}" if f.tip_number is not None else "front"
+            print(
+                f"  [{f.id} {f.severity.upper():<7}] {f.page_id} ({tip_str}) "
+                f"{f.component}: {f.measured} (expected: {f.expected})"
+            )
+    return 0 if report.passed else 1
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pagedoc", description=__doc__)
     p.add_argument("-v", "--verbose", action="store_true", help="show tracebacks on error")
@@ -185,6 +224,15 @@ def _parser() -> argparse.ArgumentParser:
     pi.add_argument("document")
     pi.add_argument("--json", action="store_true", help="machine-readable output")
     pi.set_defaults(func=_cmd_inspect)
+
+    pau = sub.add_parser("audit", help="run post-layout visual quality gates (L01-L16)")
+    pau.add_argument("document")
+    pau.add_argument("--rules", metavar="YAML", help="optional consumer layout rules YAML")
+    pau.add_argument("--json", action="store_true", help="print machine-readable JSON report")
+    pau.add_argument("--json-out", metavar="PATH", help="write machine-readable JSON report")
+    pau.add_argument("--debug-dir", metavar="DIR", help="emit clean PNGs + debug overlays + JSON")
+    pau.add_argument("--pages", nargs="*", help="optional subset of page_ids/indices for debug PNGs")
+    pau.set_defaults(func=_cmd_audit)
     return p
 
 

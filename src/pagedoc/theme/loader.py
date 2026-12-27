@@ -314,6 +314,9 @@ def theme_geometry_css(theme: Theme, base_dir: str | None = None) -> str:
             ".pd-row--align-stretch > .pd-row-cell > :last-child { height: 100%; margin-bottom: 0; }",
             ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > .pd-group, "
             ".pd-row--align-stretch > .pd-row-cell > .pd-group { display: flex; flex-direction: column; }",
+            ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > .pd-group > :not(:last-child), "
+            ".pd-row--align-stretch > .pd-row-cell > .pd-group > :not(:last-child) "
+            "{ flex: 0 0 auto; }",
             ".pd-compare--layout-horizontal > .pd-compare-sides > .pd-compare-side > .pd-group > :last-child, "
             ".pd-row--align-stretch > .pd-row-cell > .pd-group > :last-child "
             "{ flex: 1 0 auto; margin-bottom: 0; }",

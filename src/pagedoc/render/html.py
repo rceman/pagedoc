@@ -118,6 +118,7 @@ def render_document(
     theme: Theme,
     registry: dict[str, ComponentSpec] | None = None,
     resolutions: dict[str, str] | None = None,
+    extra_css: str = "",
 ) -> RenderResult:
     """Render a validated document to deterministic fixed-page HTML."""
 
@@ -129,7 +130,13 @@ def render_document(
         resolutions=resolutions,
     )
     style_css = "\n".join(
-        s for s in (theme_geometry_css(theme, document.manifest_dir), theme.css.strip("\n")) if s
+        s
+        for s in (
+            theme_geometry_css(theme, document.manifest_dir),
+            theme.css.strip("\n"),
+            extra_css.strip("\n"),
+        )
+        if s
     )
     parts = [
         "<!DOCTYPE html>",

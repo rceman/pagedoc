@@ -306,9 +306,11 @@ def _render_row(node, spec, registry, ctx) -> str:
         if authored_split == "auto":
             resolved_split = ctx.override(node_id, "split") or resolved_split
         ctx.record_resolved(node_id, "split", resolved_split)
+    equalize = node.attrs.get("equalize")
     lines = [
         f'<div class="pd-row pd-row--split-{esc_attr(resolved_split)} pd-row--align-{esc_attr(align)}"'
         f' data-pd-split="{esc_attr(authored_split)}" data-pd-align="{esc_attr(align)}"'
+        + (f' data-pd-equalize="{esc_attr(str(equalize))}"' if equalize else "")
         + (f' data-pd-node="{node_id}"' if node_id else "")
         + ">"
     ]
@@ -344,9 +346,11 @@ def _render_compare(node, spec, registry, ctx) -> str:
         ctx.record_resolved(node_id, "layout", resolved)
     labels = node.attrs.get("labels")
     label_parts = [p.strip() for p in str(labels).split("|")] if labels else []
+    equalize = node.attrs.get("equalize")
     lines = [
         f'<div class="pd-compare pd-compare--layout-{esc_attr(resolved)}"'
         f' data-pd-layout="{esc_attr(authored_layout)}"'
+        + (f' data-pd-equalize="{esc_attr(str(equalize))}"' if equalize else "")
         + (f' data-pd-node="{node_id}"' if node_id else "")
         + ">",
         _ind('<div class="pd-compare-sides">'),

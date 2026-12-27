@@ -33,9 +33,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Union
 
+from .debug_overlay import render_debug_artifacts
 from .document import Document, load_document
 from .errors import Diagnostic, PageDocError
 from .inspection import InspectionReport, build_inspection
+from .layout_inspector import LayoutAuditReport, LayoutFinding, inspect_layout
+from .layout_rules import LayoutRulesConfig, default_layout_rules, load_layout_rules
 from .pipeline import BuildResult, build_document
 from .registry import get_registry
 from .theme.loader import load_theme
@@ -236,6 +239,49 @@ class CompiledDocument:
             path, self.flattened_pdf_bytes(dpi=dpi), "flattened-pdf"
         )
 
+    def audit_layout(
+        self,
+        rules: LayoutRulesConfig | PathLike | None = None,
+        *,
+        tip_numbers: dict[int, int | None] | None = None,
+    ) -> LayoutAuditReport:
+        """Run read-only post-layout quality checks (L01-L16) on this
+        compiled document without modifying publication PDF output."""
+        cfg = (
+            load_layout_rules(rules, self._theme)
+            if isinstance(rules, (str, os.PathLike))
+            else rules
+        )
+        return inspect_layout(
+            self._document,
+            self._build,
+            self._theme,
+            cfg,
+            tip_numbers=tip_numbers,
+        )
+
+    def write_debug_artifacts(
+        self,
+        out_dir: PathLike,
+        *,
+        rules: LayoutRulesConfig | PathLike | None = None,
+        page_indices: list[int] | None = None,
+        page_labels: dict[int, str] | None = None,
+        tip_numbers: dict[int, int | None] | None = None,
+        dpi: int = 96,
+    ) -> dict[str, Any]:
+        """Emit clean PNGs, colorblind-safe diagnostic overlay PNGs, and
+        machine-readable JSON audit report. Never modifies publication PDFs."""
+        report = self.audit_layout(rules=rules, tip_numbers=tip_numbers)
+        return render_debug_artifacts(
+            self,
+            report,
+            out_dir,
+            page_indices=page_indices,
+            page_labels=page_labels,
+            dpi=dpi,
+        )
+
 
 def compile_document(manifest_path: PathLike) -> CompiledDocument:
     """Compile a PageDoc manifest into a public CompiledDocument.
@@ -255,3 +301,16 @@ def inspect_document(manifest_path: PathLike) -> InspectionReport:
     """Compile and return the deterministic inspection report."""
 
     return compile_document(manifest_path).inspection
+
+
+def audit_document(
+    manifest_path: PathLike,
+    *,
+    rules: LayoutRulesConfig | PathLike | None = None,
+    tip_numbers: dict[int, int | None] | None = None,
+) -> LayoutAuditReport:
+    """Compile and run generic layout quality checks (L01-L16)."""
+
+    return compile_document(manifest_path).audit_layout(
+        rules=rules, tip_numbers=tip_numbers
+    )

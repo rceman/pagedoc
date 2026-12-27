@@ -260,6 +260,7 @@ def _registry() -> dict[str, ComponentSpec]:
                 # validation.validate_layout_presets).
                 AttributeSpec("split", default="auto"),
                 AttributeSpec("align", default="start", enum=("start", "stretch")),
+                AttributeSpec("equalize"),
             ),
             allowed_parents=top_parents,
             allowed_children=container_children,
@@ -291,6 +292,7 @@ def _registry() -> dict[str, ComponentSpec]:
                 AttributeSpec(
                     "layout", default="auto", enum=("auto", "horizontal", "vertical")
                 ),
+                AttributeSpec("equalize"),
             ),
             allowed_parents=top_parents,
             allowed_children=container_children,

@@ -64,13 +64,53 @@ def _base_url(manifest_dir: str) -> str:
     return pathlib.Path(os.path.abspath(manifest_dir)).as_uri() + "/"
 
 
+_EQUALIZE_MEASURE_CSS = """
+[data-pd-equalize],
+[data-pd-equalize] > .pd-compare-sides { align-items: flex-start !important; }
+[data-pd-equalize] > .pd-row-cell,
+[data-pd-equalize] > .pd-compare-sides > .pd-compare-side { display: block !important; }
+[data-pd-equalize] > .pd-row-cell > :last-child,
+[data-pd-equalize] > .pd-compare-sides > .pd-compare-side > :last-child,
+[data-pd-equalize] .pd-group > :last-child { flex: 0 0 auto !important; height: auto !important; }
+""".strip()
+
+
+def _has_equalize_groups(document: Document) -> bool:
+    from .ast import ComponentNode
+
+    def _walk_nodes(nodes) -> bool:
+        for n in nodes:
+            if isinstance(n, ComponentNode):
+                if n.attrs.get("equalize"):
+                    return True
+                if n.children and _walk_nodes(n.children):
+                    return True
+        return False
+
+    return any(_walk_nodes(p.children) for p in document.pages)
+
+
+def _equalize_css_from_targets(targets: dict[str, float]) -> str:
+    if not targets:
+        return ""
+    by_height: dict[float, list[str]] = {}
+    for nid, h in sorted(targets.items()):
+        by_height.setdefault(h, []).append(nid)
+    rules: list[str] = []
+    for h, nids in sorted(by_height.items()):
+        sel = ", ".join(f'[data-pd-node="{nid}"]' for nid in nids)
+        rules.append(f"{sel} {{ min-height: {h:g}px !important; box-sizing: border-box; }}")
+    return "\n".join(rules)
+
+
 def build_document(
     document: Document,
     theme: Theme,
     registry: dict[str, ComponentSpec] | None = None,
 ) -> BuildResult:
     """Render HTML, measure with the backend, recover overflow via bounded
-    auto-composition search, produce diagnostics."""
+    auto-composition search, synchronize declared equal-height composition
+    groups, and produce diagnostics."""
 
     from .backends import weasyprint  # lazy: keeps lint/ast CLI fast
 
@@ -82,16 +122,24 @@ def build_document(
     trace = CompositionTrace()
     renders: dict[tuple, tuple[RenderResult, RenderedDocument]] = {}
 
-    def do_render(resolutions: dict[str, str] | None = None):
-        key = tuple(sorted((resolutions or {}).items()))
+    def do_render(resolutions: dict[str, str] | None = None, extra_css: str = ""):
+        key = (tuple(sorted((resolutions or {}).items())), extra_css)
         if key not in renders:
-            render = render_document(document, theme, reg, resolutions=resolutions)
+            render = render_document(
+                document, theme, reg, resolutions=resolutions, extra_css=extra_css
+            )
             rendered = weasyprint.render(render.html, base_url)
             renders[key] = (render, rendered)
             trace.layout_passes += 1
         return renders[key]
 
-    render, rendered = do_render()
+    eq_css = ""
+    if _has_equalize_groups(document):
+        _, probe_rendered = do_render(extra_css=_EQUALIZE_MEASURE_CSS)
+        eq_targets = probe_rendered.measure_equalize_heights()
+        eq_css = _equalize_css_from_targets(eq_targets)
+
+    render, rendered = do_render(extra_css=eq_css)
     preferred_map: dict[str, str] = {}
     expected_blocks = {
         p.index: len(document.pages[p.index].children)
@@ -161,7 +209,7 @@ def build_document(
                 if order == 0 and not preferred_map:
                     pl_c = pl  # preferred already measured cleanly
                 else:
-                    _, cand_rendered = do_render(combined)
+                    _, cand_rendered = do_render(combined, extra_css=eq_css)
                     pl_c = page_layout_for(cand_rendered.layout, pl.index)
                 ev = evaluate_candidate(
                     pl_c, assignment, decisions, order,
@@ -193,7 +241,10 @@ def build_document(
                 )
 
         if preferred_map:
-            render, rendered = do_render(preferred_map)
+            if _has_equalize_groups(document):
+                _, probe_rendered = do_render(preferred_map, extra_css=_EQUALIZE_MEASURE_CSS)
+                eq_css = _equalize_css_from_targets(probe_rendered.measure_equalize_heights())
+            render, rendered = do_render(preferred_map, extra_css=eq_css)
             # Stability check: the combined render must confirm every
             # searched page's page-local evaluation.
             for pt in trace.pages:
