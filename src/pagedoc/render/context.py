@@ -90,5 +90,9 @@ class RenderCtx:
         base dir (which is the WeasyPrint base_url)."""
 
         resolved = os.path.normpath(os.path.join(self.page_source_dir, src))
-        rel = os.path.relpath(resolved, self.base_dir)
-        return rel.replace(os.sep, "/")
+        try:
+            rel = os.path.relpath(resolved, self.base_dir)
+            return rel.replace(os.sep, "/")
+        except ValueError:
+            from pathlib import Path
+            return Path(resolved).resolve().as_uri()

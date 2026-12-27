@@ -81,10 +81,10 @@ gaps:
 fonts:
   prose:
     family: "'Inter', sans-serif"
-    source: "{builtin_fonts / 'Inter-Regular.ttf'}"
+    source: "{(builtin_fonts / 'Inter-Regular.ttf').as_posix()}"
   mono:
     family: "'Roboto Mono', monospace"
-    source: "{builtin_fonts / 'RobotoMono-Regular.ttf'}"
+    source: "{(builtin_fonts / 'RobotoMono-Regular.ttf').as_posix()}"
 css: theme.css
 """.strip()
     (theme_dir / "theme.yaml").write_text(yaml_txt + "\n", encoding="utf-8")
@@ -429,3 +429,50 @@ def test_debug_overlay_outputs_and_pdf_byte_invariance(tmp_path: Path):
     assert clean_png.is_file() and clean_png.stat().st_size > 1000
     assert debug_png.is_file() and debug_png.stat().st_size > 1000
     assert clean_png.read_bytes() != debug_png.read_bytes()
+
+
+def test_l04_compares_overall_side_height_for_asymmetric_group_vs_single_panel(tmp_path: Path):
+    """When one <compare> side holds a multi-panel <group> and the other side holds
+    a single stretched panel, L04 compares overall side height rather than top-slot
+    height against the full single panel (regression from P04)."""
+    body = """
+<compare labels="REQUEST + RESPONSE|SINGLE CHECKLIST">
+
+<group>
+
+<request>
+GET /api/invoices/4821 HTTP/1.1
+Host: app.example.test
+</request>
+
+<response>
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"id": "4821", "owner": "alice"}
+</response>
+
+</group>
+
+<code lang="text">
+DO NOT:
+- Scan sequential IDs
+- Read other customers' data
+- Modify state after proof
+- Escalate past boundary
+</code>
+
+</compare>
+"""
+    m = _make_doc(
+        tmp_path,
+        body,
+        extra_css=(
+            ".pd-compare-sides { display: flex; gap: 20px; }\n"
+            ".pd-compare-side { flex: 1 1 0; min-width: 0; }\n"
+            ".pd-request-body, .pd-response-body { margin: 0; padding: 20px; }\n"
+        ),
+    )
+    rep = pagedoc.audit_document(m)
+    assert "L04" not in _ids(rep), f"Asymmetric group vs single panel should not false-positive L04: {rep.findings}"
+

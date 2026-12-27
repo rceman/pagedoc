@@ -365,9 +365,12 @@ def theme_geometry_css(theme: Theme, base_dir: str | None = None) -> str:
         if font.source:
             src = font.source
             if base_dir and theme.base_dir:
-                src = os.path.relpath(
-                    os.path.join(theme.base_dir, font.source), base_dir
-                ).replace(os.sep, "/")
+                full_font = os.path.join(theme.base_dir, font.source)
+                try:
+                    src = os.path.relpath(full_font, base_dir).replace(os.sep, "/")
+                except ValueError:
+                    from pathlib import Path
+                    src = Path(full_font).resolve().as_uri()
             lines.append(
                 f"@font-face {{ font-family: 'pd-{role}'; "
                 f"src: url('{src}'); }}"

@@ -433,7 +433,36 @@ def _check_l04_l05_l06(
         if is_vertical or not is_stretched:
             continue
 
-        # Check within-row peer slot heights (L04), internal seams (L05), and baselines (L06)
+        # Check within-row peer slot heights (L04), internal seams (L05), and baselines (L06).
+        # Only compare individual slots when all sides share the same slot structure (e.g. both
+        # sides are 2-slot [code, note] cards). When one side is a composite <group> (e.g.
+        # [request, response]) paired against a single full-height panel (e.g. [code]), compare
+        # the overall side content heights instead of the top half against the full height.
+        slot_counts = {len(s) for s in slot_lists}
+        if len(slot_counts) > 1:
+            side_heights = [
+                (max(s.bottom for s in slots) - min(s.y for s in slots))
+                for slots in slot_lists
+                if slots
+            ]
+            if len(side_heights) >= 2 and max(side_heights) - min(side_heights) > rules.height_tolerance_px:
+                _add(
+                    out,
+                    rules,
+                    pg,
+                    tip_num,
+                    "L04",
+                    component=f"{el.role}[sides]",
+                    node_id=el.node_id,
+                    measured=f"heights={[round(h, 1) for h in side_heights]}px (delta={max(side_heights)-min(side_heights):.1f}px)",
+                    expected=f"equal side height within {rules.height_tolerance_px:g}px",
+                    bounds=(el.x, el.y, el.width, el.height),
+                    message=f"Paired {el.role} sides differ in total height by {max(side_heights)-min(side_heights):.1f}px.",
+                    recommendation="Ensure stretched paired sides share equal overall height.",
+                    role=el.role,
+                )
+            continue
+
         min_slots = min((len(s) for s in slot_lists), default=0)
         for s_idx in range(min_slots):
             peers = [s[s_idx] for s in slot_lists]
