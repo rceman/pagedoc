@@ -295,8 +295,8 @@ def _check_l02_l03(
             continue
         if el.role not in rules.min_padding_x_by_role and el.role not in rules.min_padding_y_by_role:
             continue
-        # Skip plain front-matter prose paragraphs without panel chrome (border=0, pad=0)
-        if el.role == "paragraph" and (pg.kind == "front-matter" or el.parent_index is not None):
+        # Skip plain front-matter/back-matter prose paragraphs without panel chrome (border=0, pad=0)
+        if el.role == "paragraph" and (pg.kind in ("front-matter", "back-matter") or el.parent_index is not None):
             continue
         # For figures (codeblock/request/response), text lives in inner <pre> whose padding may be on figure or pre
         clr = _actual_text_clearance(el)

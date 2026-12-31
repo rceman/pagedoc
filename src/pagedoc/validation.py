@@ -68,6 +68,31 @@ def validate_page(
                 f"front matter 'density' must be a string; found {density!r}",
             )
         )
+    for str_key in ("bookmark_group", "bookmark_label", "nav_target", "nav_label"):
+        val = page.metadata.get(str_key)
+        if val is not None and not isinstance(val, str):
+            diagnostics.append(
+                Diagnostic(
+                    page.source.path,
+                    page.source.start_line,
+                    1,
+                    f"front matter '{str_key}' must be a string; found {val!r}",
+                )
+            )
+    bm_level = page.metadata.get("bookmark_level")
+    if bm_level is not None and (
+        not isinstance(bm_level, int)
+        or isinstance(bm_level, bool)
+        or not (1 <= bm_level <= 6)
+    ):
+        diagnostics.append(
+            Diagnostic(
+                page.source.path,
+                page.source.start_line,
+                1,
+                f"front matter 'bookmark_level' must be an integer between 1 and 6; found {bm_level!r}",
+            )
+        )
     for child in page.children:
         if isinstance(child, ComponentNode):
             _validate_component(child, ROOT_PARENT, registry, diagnostics)

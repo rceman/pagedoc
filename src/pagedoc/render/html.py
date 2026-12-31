@@ -61,11 +61,38 @@ def render_page(
     density = page.metadata.get("density")
     if isinstance(density, str) and density:
         page_classes += f" pd-page--density-{esc_attr(density)}"
+    bookmark_group = page.metadata.get("bookmark_group")
+    bookmark_label = page.metadata.get("bookmark_label")
+    bookmark_level = page.metadata.get("bookmark_level")
+    has_custom_bm = isinstance(bookmark_label, str) and bool(bookmark_label)
+    if has_custom_bm:
+        page_classes += " pd-page--custom-bookmark"
     lines = [
         f'<section class="{page_classes}"'
         f' id="pd-page-{esc_attr(page_id)}" data-pd-page="{esc_attr(page_id)}"'
         f' data-pd-node="{page_node_id}">',
     ]
+    if isinstance(bookmark_group, str) and bookmark_group:
+        lines.append(
+            _ind(
+                f'<span class="pd-bookmark-group"'
+                f' data-pd-bookmark-group="{esc_attr(bookmark_group)}"></span>'
+            )
+        )
+    if has_custom_bm:
+        lvl = (
+            bookmark_level
+            if isinstance(bookmark_level, int)
+            and not isinstance(bookmark_level, bool)
+            and 1 <= bookmark_level <= 6
+            else 1
+        )
+        lines.append(
+            _ind(
+                f'<span class="pd-bookmark-entry pd-bookmark-level-{lvl}"'
+                f' data-pd-bookmark-label="{esc_attr(bookmark_label)}"></span>'
+            )
+        )
     for name in region_names:
         classes = f"pd-region pd-region-{esc_attr(name)}"
         if name == "header":
@@ -91,7 +118,15 @@ def render_page(
                 else f"{page_index + 1} / {page_count}"
             )
             stamp = page.metadata.get("page_stamp")
+            nav_target = page.metadata.get("nav_target")
+            nav_label = page.metadata.get("nav_label")
             lines.append(_ind(f'<div class="{classes}" data-pd-region="footer">'))
+            nav_html = (
+                f'<a class="pd-footer-nav" href="{esc_attr(nav_target)}"'
+                f' aria-label="{esc_attr(nav_label if isinstance(nav_label, str) and nav_label else "Contents")}"></a>'
+                if isinstance(nav_target, str) and nav_target
+                else ""
+            )
             stamp_html = (
                 f'<span class="pd-page-stamp">{esc(str(stamp))}</span>'
                 if isinstance(stamp, str) and stamp
@@ -99,6 +134,7 @@ def render_page(
             )
             lines.append(
                 _ind(
+                    f'{nav_html}'
                     f'<span class="pd-page-doc">{esc(page_id)}</span>'
                     f'{stamp_html}'
                     f'<span class="pd-page-number">{display}</span>',
